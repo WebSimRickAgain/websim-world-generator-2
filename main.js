@@ -359,7 +359,8 @@ class WorldManager {
                 y: ry,
                 width: 8,
                 height: 8,
-                tool: tool
+                tool: tool,
+                hasBomb: true // Always has a bomb
               });
             }
           }
@@ -471,9 +472,9 @@ class WorldManager {
         }
       }
       
-      // Physics updates for falling blocks
+      // Physics updates for falling blocks - slower update rate
       this.physicsAccumulator += deltaTime;
-      if (this.physicsAccumulator >= 1) {
+      if (this.physicsAccumulator >= 3) { // Slower physics (was 1)
         this.physicsAccumulator = 0;
         this.updateFallingBlocks();
       }
@@ -543,7 +544,7 @@ class WorldManager {
   updateFallingBlocks() {
     if (!this.physicsQueue) return;
     
-    const toProcess = Array.from(this.physicsQueue);
+    const toProcess = Array.from(this.physicsQueue).slice(0, 200); // Process more particles per frame
     this.physicsQueue.clear();
     
     for (const key of toProcess) {
@@ -559,37 +560,13 @@ class WorldManager {
       const below = this.materialMap[y + 1][x];
       const belowMaterial = getMaterial(below);
       
-      // Water behavior
+      // Water behavior - removed spreading, only falls
       if (materialId === 'water') {
-        // First try to fall
         if (below === 'air') {
           this.materialMap[y + 1][x] = 'water';
           this.materialMap[y][x] = 'air';
           this.markForPhysics(x, y + 1);
-          continue;
         }
-        
-        // Try to spread horizontally if can't fall
-        const left = x > 0 ? this.materialMap[y][x - 1] : 'stone';
-        const right = x < this.worldWidth - 1 ? this.materialMap[y][x + 1] : 'stone';
-        const leftBelow = x > 0 && y < this.worldHeight - 1 ? this.materialMap[y + 1][x - 1] : 'stone';
-        const rightBelow = x < this.worldWidth - 1 && y < this.worldHeight - 1 ? this.materialMap[y + 1][x + 1] : 'stone';
-        
-        // Prefer flowing into spaces with air below
-        if (left === 'air' && leftBelow === 'air' && Math.random() < 0.7) {
-          this.materialMap[y][x - 1] = 'water';
-          this.markForPhysics(x - 1, y);
-        } else if (right === 'air' && rightBelow === 'air' && Math.random() < 0.7) {
-          this.materialMap[y][x + 1] = 'water';
-          this.markForPhysics(x + 1, y);
-        } else if (left === 'air' && Math.random() < 0.4) {
-          this.materialMap[y][x - 1] = 'water';
-          this.markForPhysics(x - 1, y);
-        } else if (right === 'air' && Math.random() < 0.4) {
-          this.materialMap[y][x + 1] = 'water';
-          this.markForPhysics(x + 1, y);
-        }
-        
         continue;
       }
       
@@ -655,8 +632,11 @@ class WorldManager {
           playerBox.y < crate.y + crate.height &&
           playerBox.y + playerBox.height > crate.y) {
         
-        // Pick up crate - add tool to inventory
+        // Pick up crate - add tool and bomb to inventory
         this.player.addToInventory(crate.tool, 1);
+        if (crate.hasBomb) {
+          this.player.addToInventory('bomb', 1);
+        }
         this.crates.splice(i, 1);
       }
     }

@@ -167,7 +167,8 @@ export class Player {
     const tools = {
       shovel: { radius: 2, speedMultiplier: 3, materials: ['dirt', 'sand', 'snow', 'grass'] },
       pickaxe: { radius: 2, speedMultiplier: 3, materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond'] },
-      axe: { radius: 2, speedMultiplier: 3, materials: [] } // Will be used for wood later
+      axe: { radius: 2, speedMultiplier: 3, materials: [] }, // Will be used for wood later
+      bomb: { radius: 5, speedMultiplier: 100, materials: [] } // Bombs destroy everything in large radius instantly
     };
     
     return tools[tool] || null;
