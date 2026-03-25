@@ -1,116 +1,43 @@
-export const BIOMES = {
-  DEEP_OCEAN: {
-    id: 0,
-    name: 'Deep Ocean',
-    color: [30, 58, 138],
-    minRequired: 50,
-    heightRange: [-1, 0.2],
-    moistureRange: [0, 1],
-    temperatureRange: [-1, 1]
-  },
-  OCEAN: {
-    id: 1,
-    name: 'Ocean',
-    color: [59, 130, 246],
-    minRequired: 100,
-    heightRange: [0.2, 0.35],
-    moistureRange: [0, 1],
-    temperatureRange: [-1, 1]
-  },
-  BEACH: {
-    id: 2,
-    name: 'Beach',
-    color: [251, 191, 36],
-    minRequired: 30,
-    heightRange: [0.35, 0.4],
-    moistureRange: [0, 1],
-    temperatureRange: [-1, 1]
-  },
-  PLAINS: {
-    id: 3,
-    name: 'Plains',
-    color: [34, 197, 94],
-    minRequired: 80,
-    heightRange: [0.4, 0.55],
-    moistureRange: [0.2, 0.6],
-    temperatureRange: [0.3, 0.7]
-  },
-  FOREST: {
-    id: 4,
-    name: 'Forest',
-    color: [22, 163, 74],
-    minRequired: 60,
-    heightRange: [0.4, 0.65],
-    moistureRange: [0.5, 0.9],
-    temperatureRange: [0.2, 0.8]
-  },
-  JUNGLE: {
-    id: 5,
-    name: 'Jungle',
-    color: [20, 83, 45],
-    minRequired: 40,
-    heightRange: [0.4, 0.6],
-    moistureRange: [0.7, 1],
-    temperatureRange: [0.6, 1]
-  },
-  MOUNTAINS: {
-    id: 6,
-    name: 'Mountains',
-    color: [120, 113, 108],
-    minRequired: 50,
-    heightRange: [0.65, 0.85],
-    moistureRange: [0, 1],
-    temperatureRange: [-1, 0.6]
-  },
-  SNOW: {
-    id: 7,
-    name: 'Snow',
-    color: [243, 244, 246],
-    minRequired: 40,
-    heightRange: [0.5, 1],
-    moistureRange: [0, 1],
-    temperatureRange: [-1, 0.2]
-  },
-  DESERT: {
-    id: 8,
-    name: 'Desert',
-    color: [252, 211, 77],
-    minRequired: 50,
-    heightRange: [0.4, 0.6],
-    measureRange: [0, 0.3],
-    temperatureRange: [0.7, 1]
-  }
+// Material/Tile definitions
+export const MATERIALS = {
+  air: { name: 'Air', color: [135, 206, 235], solid: false, id: 'air' },
+  grass: { name: 'Grass', color: [34, 139, 34], solid: true, id: 'grass' },
+  dirt: { name: 'Dirt', color: [139, 90, 43], solid: true, id: 'dirt' },
+  stone: { name: 'Stone', color: [128, 128, 128], solid: true, id: 'stone' },
+  deepstone: { name: 'Deep Stone', color: [64, 64, 64], solid: true, id: 'deepstone' },
+  sand: { name: 'Sand', color: [244, 164, 96], solid: true, id: 'sand' },
+  snow: { name: 'Snow', color: [240, 248, 255], solid: true, id: 'snow' },
+  coal: { name: 'Coal', color: [40, 40, 40], solid: true, id: 'coal' },
+  iron: { name: 'Iron', color: [192, 192, 192], solid: true, id: 'iron' },
+  gold: { name: 'Gold', color: [255, 215, 0], solid: true, id: 'gold' },
+  diamond: { name: 'Diamond', color: [0, 191, 255], solid: true, id: 'diamond' }
 };
 
-export function determineBiome(height, moisture, temperature) {
-  // Height-based first
-  if (height < 0.2) return BIOMES.DEEP_OCEAN;
-  if (height < 0.35) return BIOMES.OCEAN;
-  if (height < 0.4) return BIOMES.BEACH;
-  
-  // Temperature-based for high elevations
-  if (height > 0.85 || temperature < 0.2) return BIOMES.SNOW;
-  if (height > 0.65) return BIOMES.MOUNTAINS;
-  
-  // Moisture and temperature based for mid elevations
-  if (temperature > 0.7 && moisture < 0.3) return BIOMES.DESERT;
-  if (temperature > 0.6 && moisture > 0.7) return BIOMES.JUNGLE;
-  if (moisture > 0.5) return BIOMES.FOREST;
-  
-  return BIOMES.PLAINS;
+// Biome requirements (for validation)
+export const BIOME_REQUIREMENTS = {
+  grass: { minRequired: 100 },
+  sand: { minRequired: 50 },
+  snow: { minRequired: 40 },
+  dirt: { minRequired: 80 },
+  stone: { minRequired: 200 },
+  coal: { minRequired: 20 },
+  iron: { minRequired: 15 },
+  gold: { minRequired: 10 }
+};
+
+export function getMaterial(materialId) {
+  return MATERIALS[materialId] || MATERIALS.air;
 }
 
-export function validateWorld(biomeCounts, totalTiles) {
-  const biomeList = Object.values(BIOMES);
-  
-  for (const biome of biomeList) {
-    const count = biomeCounts[biome.id] || 0;
-    if (count < biome.minRequired) {
+export function validateWorld(materialCounts) {
+  for (const [material, req] of Object.entries(BIOME_REQUIREMENTS)) {
+    const count = materialCounts[material] || 0;
+    if (count < req.minRequired) {
       return {
         valid: false,
-        missing: biome.name,
+        missing: material,
         has: count,
-        needs: biome.minRequired
+        needs: req.minRequired
       };
     }
   }

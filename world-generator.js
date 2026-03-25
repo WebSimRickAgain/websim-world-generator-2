@@ -6,123 +6,187 @@ export class WorldGenerator {
     this.height = height;
     this.seed = seed;
     
-    // Create multiple noise layers
-    this.heightNoise = createNoise2D(() => this.seed);
-    this.moistureNoise = createNoise2D(() => this.seed * 2);
-    this.temperatureNoise = createNoise2D(() => this.seed * 3);
+    // Create multiple noise functions for different purposes
+    this.surfaceNoise = createNoise2D(() => this.seed);
+    this.caveNoise = createNoise2D(() => this.seed * 2);
+    this.biomeNoise = createNoise2D(() => this.seed * 3);
     this.detailNoise = createNoise2D(() => this.seed * 4);
+    this.oreNoise = createNoise2D(() => this.seed * 5);
   }
   
-  generateHeightMap() {
-    const heightMap = [];
+  // Generate surface height profile
+  generateSurfaceHeights() {
+    const heights = [];
     
-    for (let y = 0; y < this.height; y++) {
-      const row = [];
-      for (let x = 0; x < this.width; x++) {
-        // Multiple octaves for terrain
-        let value = 0;
-        let amplitude = 1;
-        let frequency = 1;
-        let maxValue = 0;
+    for (let x = 0; x < this.width; x++) {
+      let value = 0;
+      let amplitude = 1;
+      let frequency = 1;
+      let maxValue = 0;
+      
+      // Multiple octaves for varied terrain
+      for (let i = 0; i < 4; i++) {
+        const sample = (x / this.width) * frequency * 3;
+        value += this.surfaceNoise(sample, 0) * amplitude;
+        maxValue += amplitude;
         
-        // 5 octaves
-        for (let i = 0; i < 5; i++) {
-          const sampleX = (x / this.width) * frequency * 4;
-          const sampleY = (y / this.height) * frequency * 4;
-          
-          value += this.heightNoise(sampleX, sampleY) * amplitude;
-          maxValue += amplitude;
-          
-          amplitude *= 0.5;
-          frequency *= 2;
-        }
-        
-        // Normalize to 0-1
-        value = (value / maxValue + 1) / 2;
-        
-        // Add some island-like falloff from edges
-        const edgeX = Math.abs(x - this.width / 2) / (this.width / 2);
-        const edgeY = Math.abs(y - this.height / 2) / (this.height / 2);
-        const edgeFactor = Math.max(edgeX, edgeY);
-        const falloff = Math.pow(1 - edgeFactor, 2);
-        
-        value = value * 0.7 + value * falloff * 0.3;
-        
-        row.push(value);
+        amplitude *= 0.5;
+        frequency *= 2;
       }
-      heightMap.push(row);
+      
+      // Normalize and map to height range (around middle of world)
+      value = (value / maxValue + 1) / 2;
+      const surfaceY = Math.floor(this.height * 0.3 + value * this.height * 0.2);
+      heights.push(surfaceY);
     }
     
-    return heightMap;
+    return heights;
   }
   
-  generateMoistureMap() {
-    const moistureMap = [];
+  // Generate base solid/air map
+  generateBaseLayer(surfaceHeights) {
+    const layer = [];
     
     for (let y = 0; y < this.height; y++) {
       const row = [];
       for (let x = 0; x < this.width; x++) {
-        let value = 0;
-        let amplitude = 1;
-        let frequency = 1;
-        let maxValue = 0;
-        
-        // 3 octaves
-        for (let i = 0; i < 3; i++) {
-          const sampleX = (x / this.width) * frequency * 3;
-          const sampleY = (y / this.height) * frequency * 3;
-          
-          value += this.moistureNoise(sampleX, sampleY) * amplitude;
-          maxValue += amplitude;
-          
-          amplitude *= 0.5;
-          frequency *= 2;
-        }
-        
-        value = (value / maxValue + 1) / 2;
-        row.push(value);
+        const surfaceY = surfaceHeights[x];
+        const isSolid = y >= surfaceY;
+        row.push(isSolid ? 1 : 0);
       }
-      moistureMap.push(row);
+      layer.push(row);
     }
     
-    return moistureMap;
+    return layer;
   }
   
-  generateTemperatureMap() {
-    const temperatureMap = [];
+  // Generate cave systems
+  generateCaves(baseLayer) {
+    const caveLayer = baseLayer.map(row => [...row]);
     
     for (let y = 0; y < this.height; y++) {
-      const row = [];
       for (let x = 0; x < this.width; x++) {
-        // Base temperature on latitude (y position)
-        const latitudeFactor = 1 - Math.abs(y - this.height / 2) / (this.height / 2);
+        if (!baseLayer[y][x]) continue; // Skip air
         
-        // Add noise variation
-        let noise = 0;
+        // Cave generation with multiple octaves
+        let caveValue = 0;
         let amplitude = 1;
         let frequency = 1;
         let maxValue = 0;
         
         for (let i = 0; i < 3; i++) {
-          const sampleX = (x / this.width) * frequency * 2;
-          const sampleY = (y / this.height) * frequency * 2;
+          const sampleX = (x / this.width) * frequency * 8;
+          const sampleY = (y / this.height) * frequency * 8;
           
-          noise += this.temperatureNoise(sampleX, sampleY) * amplitude;
+          caveValue += this.caveNoise(sampleX, sampleY) * amplitude;
           maxValue += amplitude;
           
           amplitude *= 0.5;
           frequency *= 2;
         }
         
-        noise = (noise / maxValue + 1) / 2;
+        caveValue = (caveValue / maxValue + 1) / 2;
         
-        // Combine latitude and noise
-        const value = latitudeFactor * 0.7 + noise * 0.3;
-        row.push(value);
+        // Create caves based on threshold
+        // Deeper = more caves
+        const depthFactor = Math.max(0, (y - this.height * 0.3) / (this.height * 0.7));
+        const caveThreshold = 0.45 + depthFactor * 0.1;
+        
+        if (caveValue < caveThreshold) {
+          caveLayer[y][x] = 0; // Air
+        }
       }
-      temperatureMap.push(row);
     }
     
-    return temperatureMap;
+    return caveLayer;
+  }
+  
+  // Generate biome map based on surface position
+  generateBiomeMap(surfaceHeights) {
+    const biomes = [];
+    
+    for (let x = 0; x < this.width; x++) {
+      // Sample biome noise for variation
+      const biomeValue = (this.biomeNoise(x / this.width * 2, 0) + 1) / 2;
+      const tempValue = (this.biomeNoise(x / this.width * 1.5, 100) + 1) / 2;
+      
+      biomes.push({
+        moisture: biomeValue,
+        temperature: tempValue
+      });
+    }
+    
+    return biomes;
+  }
+  
+  // Determine material type based on depth and biome
+  generateMaterialMap(solidMap, surfaceHeights, biomeData) {
+    const materials = [];
+    
+    for (let y = 0; y < this.height; y++) {
+      const row = [];
+      for (let x = 0; x < this.width; x++) {
+        const surfaceY = surfaceHeights[x];
+        const depth = y - surfaceY;
+        const biome = biomeData[x];
+        
+        let material = 'air';
+        
+        if (solidMap[y][x]) {
+          if (depth < 0) {
+            material = 'air';
+          } else if (depth < 3) {
+            // Surface layer - depends on biome
+            if (biome.temperature > 0.7 && biome.moisture < 0.3) {
+              material = 'sand';
+            } else if (biome.temperature < 0.3) {
+              material = 'snow';
+            } else if (biome.moisture > 0.5) {
+              material = 'grass';
+            } else {
+              material = 'dirt';
+            }
+          } else if (depth < 8) {
+            material = 'dirt';
+          } else if (depth < 50) {
+            material = 'stone';
+          } else {
+            material = 'deepstone';
+          }
+        }
+        
+        row.push(material);
+      }
+      materials.push(row);
+    }
+    
+    return materials;
+  }
+  
+  // Add ore deposits
+  addOres(materialMap) {
+    const oreMap = materialMap.map(row => [...row]);
+    
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const material = materialMap[y][x];
+        
+        if (material === 'stone' || material === 'deepstone') {
+          // Different ores at different depths
+          const oreValue = (this.oreNoise(x * 0.2, y * 0.2) + 1) / 2;
+          
+          if (material === 'deepstone') {
+            if (oreValue > 0.85) oreMap[y][x] = 'diamond';
+            else if (oreValue > 0.75) oreMap[y][x] = 'gold';
+          } else {
+            if (oreValue > 0.9) oreMap[y][x] = 'gold';
+            else if (oreValue > 0.8) oreMap[y][x] = 'iron';
+            else if (oreValue > 0.7) oreMap[y][x] = 'coal';
+          }
+        }
+      }
+    }
+    
+    return oreMap;
   }
 }

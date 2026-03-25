@@ -1,22 +1,17 @@
 import { WorldGenerator } from './world-generator.js';
 import { Renderer } from './renderer.js';
-import { BIOMES, determineBiome, validateWorld } from './biome-system.js';
+import { getMaterial, validateWorld, BIOME_REQUIREMENTS } from './biome-system.js';
 
 class WorldManager {
   constructor() {
-    this.worldWidth = 200;
-    this.worldHeight = 120;
+    this.worldWidth = 240;
+    this.worldHeight = 140;
     
     this.canvas = document.getElementById('canvas');
     this.statusEl = document.getElementById('status');
     this.biomeCountsEl = document.getElementById('biome-counts');
     
     this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
-    
-    this.heightMap = null;
-    this.moistureMap = null;
-    this.temperatureMap = null;
-    this.biomeMap = null;
     
     this.setupControls();
     this.generateWorld();
@@ -39,125 +34,137 @@ class WorldManager {
       
       await this.generateWorldLayers();
       
-      const validation = validateWorld(this.biomeCounts, this.worldWidth * this.worldHeight);
+      const validation = validateWorld(this.materialCounts);
       
       if (validation.valid) {
         valid = true;
-        this.statusEl.textContent = `World generated successfully! (${attempts} attempts)`;
+        this.statusEl.textContent = `World generated! (${attempts} ${attempts === 1 ? 'attempt' : 'attempts'})`;
       } else {
-        this.statusEl.textContent = `Attempt ${attempts}: Missing ${validation.missing} (${validation.has}/${validation.needs})`;
-        await new Promise(resolve => setTimeout(resolve, 100));
+        this.statusEl.textContent = `Attempt ${attempts}: Need more ${validation.missing} (${validation.has}/${validation.needs})`;
+        await new Promise(resolve => setTimeout(resolve, 50));
       }
     }
     
     if (!valid) {
-      this.statusEl.textContent = `Failed to generate valid world after ${maxAttempts} attempts`;
+      this.statusEl.textContent = `Failed after ${maxAttempts} attempts`;
     }
     
-    this.displayBiomeCounts();
+    this.displayMaterialCounts();
   }
   
   async generateWorldLayers() {
     const seed = Math.random();
     const generator = new WorldGenerator(this.worldWidth, this.worldHeight, seed);
     
-    // Generate height map
-    this.statusEl.textContent = 'Generating terrain...';
-    this.heightMap = generator.generateHeightMap();
-    await this.renderLayer('height');
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Layer 1: Surface heights
+    this.statusEl.textContent = 'Pass 1: Surface terrain...';
+    const surfaceHeights = generator.generateSurfaceHeights();
+    await this.renderSurfaceHeights(surfaceHeights);
+    await new Promise(resolve => setTimeout(resolve, 200));
     
-    // Generate moisture map
-    this.statusEl.textContent = 'Generating moisture...';
-    this.moistureMap = generator.generateMoistureMap();
-    await this.renderLayer('moisture');
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Layer 2: Base solid/air
+    this.statusEl.textContent = 'Pass 2: Base terrain...';
+    const baseLayer = generator.generateBaseLayer(surfaceHeights);
+    await this.renderBaseLayer(baseLayer);
+    await new Promise(resolve => setTimeout(resolve, 200));
     
-    // Generate temperature map
-    this.statusEl.textContent = 'Generating temperature...';
-    this.temperatureMap = generator.generateTemperatureMap();
-    await this.renderLayer('temperature');
-    await new Promise(resolve => setTimeout(resolve, 100));
+    // Layer 3: Cave systems
+    this.statusEl.textContent = 'Pass 3: Carving caves...';
+    const caveLayer = generator.generateCaves(baseLayer);
+    await this.renderBaseLayer(caveLayer);
+    await new Promise(resolve => setTimeout(resolve, 200));
     
-    // Generate biomes
-    this.statusEl.textContent = 'Determining biomes...';
-    this.biomeMap = [];
-    this.biomeCounts = {};
+    // Layer 4: Biome data
+    this.statusEl.textContent = 'Pass 4: Biome distribution...';
+    const biomeData = generator.generateBiomeMap(surfaceHeights);
     
+    // Layer 5: Materials
+    this.statusEl.textContent = 'Pass 5: Material layers...';
+    let materialMap = generator.generateMaterialMap(caveLayer, surfaceHeights, biomeData);
+    await this.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    
+    // Layer 6: Ores
+    this.statusEl.textContent = 'Pass 6: Ore deposits...';
+    materialMap = generator.addOres(materialMap);
+    this.materialMap = materialMap;
+    await this.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    
+    // Count materials
+    this.materialCounts = {};
     for (let y = 0; y < this.worldHeight; y++) {
-      const row = [];
       for (let x = 0; x < this.worldWidth; x++) {
-        const height = this.heightMap[y][x];
-        const moisture = this.moistureMap[y][x];
-        const temperature = this.temperatureMap[y][x];
-        
-        const biome = determineBiome(height, moisture, temperature);
-        row.push(biome);
-        
-        this.biomeCounts[biome.id] = (this.biomeCounts[biome.id] || 0) + 1;
-      }
-      this.biomeMap.push(row);
-      
-      // Render progressively every few rows
-      if (y % 5 === 0) {
-        this.renderBiomes(y + 1);
-        await new Promise(resolve => setTimeout(resolve, 16));
+        const material = materialMap[y][x];
+        this.materialCounts[material] = (this.materialCounts[material] || 0) + 1;
       }
     }
-    
-    this.renderBiomes(this.worldHeight);
   }
   
-  async renderLayer(type) {
-    for (let y = 0; y < this.worldHeight; y++) {
-      for (let x = 0; x < this.worldWidth; x++) {
-        let value;
-        
-        switch (type) {
-          case 'height':
-            value = this.heightMap[y][x];
-            break;
-          case 'moisture':
-            value = this.moistureMap[y][x];
-            break;
-          case 'temperature':
-            value = this.temperatureMap[y][x];
-            break;
+  async renderSurfaceHeights(heights) {
+    for (let x = 0; x < this.worldWidth; x++) {
+      const surfaceY = heights[x];
+      
+      for (let y = 0; y < this.worldHeight; y++) {
+        if (y < surfaceY) {
+          this.renderer.setPixel(x, y, 135, 206, 235); // Sky
+        } else {
+          this.renderer.setPixel(x, y, 100, 100, 100); // Ground
         }
-        
-        const color = Math.floor(value * 255);
-        this.renderer.setPixel(x, y, color, color, color);
       }
       
-      if (y % 10 === 0) {
+      if (x % 10 === 0) {
         this.renderer.render();
         await new Promise(resolve => setTimeout(resolve, 16));
       }
     }
-    
     this.renderer.render();
   }
   
-  renderBiomes(upToRow) {
-    for (let y = 0; y < upToRow; y++) {
+  async renderBaseLayer(layer) {
+    for (let y = 0; y < this.worldHeight; y++) {
       for (let x = 0; x < this.worldWidth; x++) {
-        const biome = this.biomeMap[y][x];
-        this.renderer.setPixel(x, y, ...biome.color);
+        if (layer[y][x]) {
+          this.renderer.setPixel(x, y, 100, 100, 100);
+        } else {
+          this.renderer.setPixel(x, y, 135, 206, 235);
+        }
+      }
+      
+      if (y % 5 === 0) {
+        this.renderer.render();
+        await new Promise(resolve => setTimeout(resolve, 16));
       }
     }
     this.renderer.render();
   }
   
-  displayBiomeCounts() {
-    const biomeList = Object.values(BIOMES);
+  async renderMaterials(materialMap) {
+    for (let y = 0; y < this.worldHeight; y++) {
+      for (let x = 0; x < this.worldWidth; x++) {
+        const materialId = materialMap[y][x];
+        const material = getMaterial(materialId);
+        this.renderer.setPixel(x, y, ...material.color);
+      }
+      
+      if (y % 3 === 0) {
+        this.renderer.render();
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    }
+    this.renderer.render();
+  }
+  
+  displayMaterialCounts() {
     let html = '<div style="margin-top: 8px; font-size: 11px;">';
     
-    for (const biome of biomeList) {
-      const count = this.biomeCounts[biome.id] || 0;
-      const percentage = ((count / (this.worldWidth * this.worldHeight)) * 100).toFixed(1);
-      const met = count >= biome.minRequired ? '✓' : '✗';
+    for (const [material, req] of Object.entries(BIOME_REQUIREMENTS)) {
+      const count = this.materialCounts[material] || 0;
+      const total = this.worldWidth * this.worldHeight;
+      const percentage = ((count / total) * 100).toFixed(1);
+      const met = count >= req.minRequired ? '✓' : '✗';
       
-      html += `<div>${met} ${biome.name}: ${count} (${percentage}%) [min: ${biome.minRequired}]</div>`;
+      html += `<div>${met} ${material}: ${count} (${percentage}%) [min: ${req.minRequired}]</div>`;
     }
     
     html += '</div>';
