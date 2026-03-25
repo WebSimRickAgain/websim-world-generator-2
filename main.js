@@ -18,11 +18,8 @@ class WorldManager {
     this.player = null;
     this.camera = { x: 0, y: 0 };
     
-    // Hotbar UI state
-    this.hotbarVisible = false;
-    this.hotbarY = 100; // Offset from bottom (hidden position)
-    this.hotbarTargetY = 100;
-    this.hotbarShowTime = 0;
+    // Inventory panel state
+    this.inventoryOpen = false;
     
     this.setupControls();
     this.generateWorld();
@@ -92,20 +89,23 @@ class WorldManager {
       const num = parseInt(e.key);
       if (num >= 1 && num <= 9) {
         this.player.selectHotbarSlot(num - 1);
-        this.showHotbar();
       } else if (e.key === '0') {
         this.player.selectHotbarSlot(9);
-        this.showHotbar();
+      }
+      
+      // Tab to toggle inventory
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        this.inventoryOpen = !this.inventoryOpen;
+      }
+      
+      // Escape to close inventory
+      if (e.key === 'Escape' && this.inventoryOpen) {
+        this.inventoryOpen = false;
       }
     });
     
-    // Mouse wheel to show hotbar
-    window.addEventListener('wheel', (e) => {
-      if (!this.gameMode) return;
-      this.showHotbar();
-    });
-    
-    // Tap bottom of screen to show hotbar, or tap hotbar slots (mobile)
+    // Click handlers for inventory
     this.canvas.addEventListener('click', (e) => {
       if (!this.gameMode) return;
       
@@ -113,51 +113,59 @@ class WorldManager {
       const clickX = e.clientX - rect.left;
       const clickY = e.clientY - rect.top;
       
-      // Check if clicking on hotbar slots
-      if (this.hotbarSlotBounds && this.hotbarY < 50) {
-        for (let i = 0; i < this.hotbarSlotBounds.length; i++) {
-          const slot = this.hotbarSlotBounds[i];
+      // Check inventory panel clicks
+      if (this.inventoryOpen && this.inventorySlotBounds) {
+        for (let i = 0; i < this.inventorySlotBounds.length; i++) {
+          const slot = this.inventorySlotBounds[i];
           if (clickX >= slot.x && clickX <= slot.x + slot.width &&
               clickY >= slot.y && clickY <= slot.y + slot.height) {
-            this.player.selectHotbarSlot(i);
-            this.showHotbar();
+            this.handleInventorySlotClick(i);
             return;
           }
         }
       }
       
-      // Otherwise check if tapping bottom to show
-      const bottomThreshold = rect.height * 0.85;
-      if (clickY > bottomThreshold) {
-        this.showHotbar();
+      // Check if clicking on hotbar slots
+      if (this.hotbarSlotBounds) {
+        for (let i = 0; i < this.hotbarSlotBounds.length; i++) {
+          const slot = this.hotbarSlotBounds[i];
+          if (clickX >= slot.x && clickX <= slot.x + slot.width &&
+              clickY >= slot.y && clickY <= slot.y + slot.height) {
+            this.player.selectHotbarSlot(i);
+            return;
+          }
+        }
+      }
+      
+      // Check inventory button
+      if (this.inventoryButtonBounds) {
+        const btn = this.inventoryButtonBounds;
+        if (clickX >= btn.x && clickX <= btn.x + btn.width &&
+            clickY >= btn.y && clickY <= btn.y + btn.height) {
+          this.inventoryOpen = !this.inventoryOpen;
+          return;
+        }
       }
     });
   }
   
-  showHotbar() {
-    this.hotbarVisible = true;
-    this.hotbarTargetY = 10;
-    this.hotbarShowTime = 3.0; // Show for 3 seconds
-  }
-  
-  hideHotbar() {
-    this.hotbarTargetY = 100;
-  }
-  
-  updateHotbar(deltaTime) {
-    // Animate hotbar position
-    const speed = 5;
-    if (this.hotbarY < this.hotbarTargetY) {
-      this.hotbarY = Math.min(this.hotbarTargetY, this.hotbarY + speed);
-    } else if (this.hotbarY > this.hotbarTargetY) {
-      this.hotbarY = Math.max(this.hotbarTargetY, this.hotbarY - speed);
-    }
-    
-    // Auto-hide timer
-    if (this.hotbarShowTime > 0) {
-      this.hotbarShowTime -= deltaTime / 60; // Convert to seconds
-      if (this.hotbarShowTime <= 0) {
-        this.hideHotbar();
+  handleInventorySlotClick(slotIndex) {
+    // Move items between inventory and hotbar
+    const materials = Object.keys(this.player.inventory).filter(m => this.player.inventory[m] > 0);
+    if (slotIndex < materials.length) {
+      const material = materials[slotIndex];
+      const count = this.player.inventory[material];
+      
+      // Find empty hotbar slot or add to existing stack
+      for (let i = 0; i < 10; i++) {
+        if (!this.player.hotbar[i]) {
+          this.player.hotbar[i] = { material, count: Math.min(count, 99) };
+          this.player.inventory[material] -= Math.min(count, 99);
+          if (this.player.inventory[material] <= 0) {
+            delete this.player.inventory[material];
+          }
+          return;
+        }
       }
     }
   }
@@ -342,9 +350,6 @@ class WorldManager {
       const deltaTime = Math.min((currentTime - lastTime) / 16.67, 2); // Cap at 2x speed
       lastTime = currentTime;
       
-      // Update hotbar
-      this.updateHotbar(deltaTime);
-      
       // Update player
       this.player.update(this.materialMap, this.worldWidth, this.worldHeight);
       
@@ -497,34 +502,120 @@ class WorldManager {
     // Render player
     this.player.render(this.renderer, this.camera);
     
-    // Render inventory UI
-    this.renderInventoryUI();
-    
-    // Render hotbar
+    // Render hotbar (always visible)
     this.renderHotbar();
+    
+    // Render inventory panel if open
+    if (this.inventoryOpen) {
+      this.renderInventoryPanel();
+    }
+    
+    // Render inventory button
+    this.renderInventoryButton();
     
     // Display
     this.renderer.render();
   }
   
-  renderInventoryUI() {
-    // Simple text-based inventory in top-right corner
+  renderInventoryButton() {
     const ctx = this.renderer.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(this.canvas.width - 150, 10, 140, Object.keys(this.player.inventory).length * 20 + 30);
     
+    const btnSize = 40;
+    const margin = 10;
+    
+    // Button background
+    ctx.fillStyle = this.inventoryOpen ? 'rgba(100, 100, 100, 0.9)' : 'rgba(60, 60, 60, 0.8)';
+    ctx.fillRect(margin, margin, btnSize, btnSize);
+    
+    // Button border
+    ctx.strokeStyle = this.inventoryOpen ? '#fff' : '#888';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(margin, margin, btnSize, btnSize);
+    
+    // Icon (simple grid pattern)
     ctx.fillStyle = '#fff';
-    ctx.font = '12px monospace';
-    ctx.fillText('Inventory:', this.canvas.width - 145, 30);
+    ctx.fillRect(margin + 10, margin + 10, 8, 8);
+    ctx.fillRect(margin + 22, margin + 10, 8, 8);
+    ctx.fillRect(margin + 10, margin + 22, 8, 8);
+    ctx.fillRect(margin + 22, margin + 22, 8, 8);
     
-    let yOffset = 50;
-    for (const [material, count] of Object.entries(this.player.inventory)) {
-      if (count > 0) {
-        ctx.fillText(`${material}: ${count}`, this.canvas.width - 145, yOffset);
-        yOffset += 20;
+    // Store bounds for click detection
+    this.inventoryButtonBounds = { x: margin, y: margin, width: btnSize, height: btnSize };
+    
+    ctx.restore();
+  }
+  
+  renderInventoryPanel() {
+    const ctx = this.renderer.ctx;
+    ctx.save();
+    
+    const panelWidth = 400;
+    const panelHeight = 350;
+    const panelX = (this.canvas.width - panelWidth) / 2;
+    const panelY = (this.canvas.height - panelHeight) / 2;
+    
+    // Panel background
+    ctx.fillStyle = 'rgba(40, 40, 40, 0.95)';
+    ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
+    
+    // Panel border
+    ctx.strokeStyle = '#888';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
+    
+    // Title
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('Inventory', panelX + 15, panelY + 25);
+    
+    // Close hint
+    ctx.font = '12px monospace';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('Press Tab or Esc to close', panelX + 15, panelY + 45);
+    
+    // Render inventory grid
+    const slotSize = 45;
+    const spacing = 5;
+    const cols = 8;
+    const startX = panelX + 15;
+    const startY = panelY + 60;
+    
+    const materials = Object.keys(this.player.inventory).filter(m => this.player.inventory[m] > 0);
+    this.inventorySlotBounds = [];
+    
+    for (let i = 0; i < 40; i++) { // 5 rows x 8 cols = 40 slots
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const x = startX + col * (slotSize + spacing);
+      const y = startY + row * (slotSize + spacing);
+      
+      // Slot background
+      ctx.fillStyle = 'rgba(80, 80, 80, 0.6)';
+      ctx.fillRect(x, y, slotSize, slotSize);
+      
+      // Slot border
+      ctx.strokeStyle = '#555';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, slotSize, slotSize);
+      
+      // Item in slot
+      if (i < materials.length) {
+        const material = materials[i];
+        const count = this.player.inventory[material];
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = '10px monospace';
+        const textWidth = ctx.measureText(material).width;
+        ctx.fillText(material, x + (slotSize - textWidth) / 2, y + 20);
+        
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`×${count}`, x + 5, y + 38);
+        
+        this.inventorySlotBounds.push({ x, y, width: slotSize, height: slotSize });
       }
     }
+    
     ctx.restore();
   }
   
@@ -532,17 +623,11 @@ class WorldManager {
     const ctx = this.renderer.ctx;
     ctx.save();
     
-    const slotSize = 50;
-    const spacing = 5;
+    const slotSize = 45;
+    const spacing = 4;
     const totalWidth = slotSize * 10 + spacing * 9;
     const startX = (this.canvas.width - totalWidth) / 2;
-    const bottomY = this.canvas.height - this.hotbarY;
-    
-    // Only render if visible enough
-    if (this.hotbarY > 95) {
-      ctx.restore();
-      return;
-    }
+    const bottomY = this.canvas.height - 60;
     
     // Background
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
@@ -562,24 +647,28 @@ class WorldManager {
       ctx.fillRect(x, y, slotSize, slotSize);
       
       // Slot border
-      ctx.strokeStyle = i === this.player.selectedSlot ? '#fff' : '#555';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = i === this.player.selectedSlot ? '#fff' : '#666';
+      ctx.lineWidth = i === this.player.selectedSlot ? 3 : 1;
       ctx.strokeRect(x, y, slotSize, slotSize);
       
       // Slot number
-      ctx.fillStyle = '#fff';
-      ctx.font = '12px monospace';
-      ctx.fillText(i === 9 ? '0' : String(i + 1), x + 5, y + 15);
+      ctx.fillStyle = i === this.player.selectedSlot ? '#fff' : '#aaa';
+      ctx.font = '11px monospace';
+      ctx.fillText(i === 9 ? '0' : String(i + 1), x + 4, y + 14);
       
       // Item in slot
       const item = this.player.hotbar[i];
       if (item) {
-        ctx.font = '10px monospace';
-        ctx.fillText(item.material, x + 5, y + 35);
-        ctx.fillText(`x${item.count}`, x + 5, y + 47);
+        ctx.fillStyle = '#fff';
+        ctx.font = '9px monospace';
+        const textWidth = ctx.measureText(item.material).width;
+        ctx.fillText(item.material, x + (slotSize - textWidth) / 2, y + 28);
+        
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(`×${item.count}`, x + 4, y + 41);
       }
       
-      // Check for clicks on this slot (mobile)
+      // Store bounds for click detection
       this.hotbarSlotBounds = this.hotbarSlotBounds || [];
       this.hotbarSlotBounds[i] = { x, y, width: slotSize, height: slotSize };
     }

@@ -46,6 +46,31 @@ export class Player {
   
   addToInventory(material, amount = 1) {
     this.inventory[material] = (this.inventory[material] || 0) + amount;
+    
+    // Try to add to existing hotbar slot with same material
+    for (let i = 0; i < 10; i++) {
+      if (this.hotbar[i] && this.hotbar[i].material === material) {
+        this.hotbar[i].count += amount;
+        this.inventory[material] -= amount;
+        if (this.inventory[material] <= 0) {
+          delete this.inventory[material];
+        }
+        return;
+      }
+    }
+    
+    // Try to add to empty hotbar slot
+    for (let i = 0; i < 10; i++) {
+      if (!this.hotbar[i]) {
+        const toAdd = Math.min(amount, this.inventory[material]);
+        this.hotbar[i] = { material, count: toAdd };
+        this.inventory[material] -= toAdd;
+        if (this.inventory[material] <= 0) {
+          delete this.inventory[material];
+        }
+        return;
+      }
+    }
   }
   
   update(worldMap, worldWidth, worldHeight) {
