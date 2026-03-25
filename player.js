@@ -163,6 +163,16 @@ export class Player {
     return material !== 'air' && material !== 'water';
   }
   
+  getToolInfo(tool) {
+    const tools = {
+      shovel: { radius: 2, speedMultiplier: 3, materials: ['dirt', 'sand', 'snow', 'grass'] },
+      pickaxe: { radius: 2, speedMultiplier: 3, materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond'] },
+      axe: { radius: 2, speedMultiplier: 3, materials: [] } // Will be used for wood later
+    };
+    
+    return tools[tool] || null;
+  }
+  
   startMining(worldX, worldY, getMaterial) {
     const dx = worldX - (this.x + this.width / 2);
     const dy = worldY - (this.y + this.height / 2);
@@ -204,8 +214,23 @@ export class Player {
       return null;
     }
     
-    // Progress mining based on hardness
-    const miningSpeed = 1 / (material.hardness || 1);
+    // Check for tool bonus
+    let speedMultiplier = 1;
+    let miningRadius = 1;
+    
+    const selectedItem = this.getSelectedItem();
+    if (selectedItem) {
+      const toolInfo = this.getToolInfo(selectedItem.material);
+      if (toolInfo) {
+        miningRadius = toolInfo.radius;
+        if (toolInfo.materials.length === 0 || toolInfo.materials.includes(materialId)) {
+          speedMultiplier = toolInfo.speedMultiplier;
+        }
+      }
+    }
+    
+    // Progress mining based on hardness and tool
+    const miningSpeed = (1 / (material.hardness || 1)) * speedMultiplier;
     this.miningProgress += miningSpeed * deltaTime;
     
     // Block broken
@@ -213,7 +238,29 @@ export class Player {
       this.miningProgress = 0;
       const targetPos = this.miningTarget;
       this.miningTarget = null;
-      return { x: Math.floor(targetPos.x), y: Math.floor(targetPos.y), material: materialId };
+      
+      // Mine in radius
+      const results = [];
+      const centerX = Math.floor(targetPos.x);
+      const centerY = Math.floor(targetPos.y);
+      
+      for (let dy = -miningRadius + 1; dy < miningRadius; dy++) {
+        for (let dx = -miningRadius + 1; dx < miningRadius; dx++) {
+          const nx = centerX + dx;
+          const ny = centerY + dy;
+          
+          if (nx >= 0 && nx < worldWidth && ny >= 0 && ny < worldHeight) {
+            const mat = worldMap[ny][nx];
+            const matInfo = getMaterial(mat);
+            
+            if (matInfo.destructible) {
+              results.push({ x: nx, y: ny, material: mat });
+            }
+          }
+        }
+      }
+      
+      return results.length > 0 ? results : null;
     }
     
     return null;

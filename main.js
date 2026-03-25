@@ -307,6 +307,65 @@ class WorldManager {
     this.displayMaterialCounts();
   }
   
+  spawnCrates(materialMap) {
+    const crates = [];
+    const crateSpacing = 80; // Average spacing between crates
+    
+    // Spawn crates in a grid pattern with randomization
+    for (let y = 50; y < this.worldHeight - 10; y += crateSpacing) {
+      for (let x = 50; x < this.worldWidth - 10; x += crateSpacing) {
+        // Add randomness to position
+        const rx = x + Math.floor((Math.random() - 0.5) * crateSpacing * 0.8);
+        const ry = y + Math.floor((Math.random() - 0.5) * crateSpacing * 0.8);
+        
+        // Check if this is air and has ground below
+        if (rx >= 0 && rx < this.worldWidth - 8 && ry >= 0 && ry < this.worldHeight - 8) {
+          let canPlace = true;
+          
+          // Check if 8x8 area is air
+          for (let cy = 0; cy < 8 && canPlace; cy++) {
+            for (let cx = 0; cx < 8 && canPlace; cx++) {
+              const mat = materialMap[ry + cy][rx + cx];
+              if (mat !== 'air') {
+                canPlace = false;
+              }
+            }
+          }
+          
+          // Check if there's ground below
+          if (canPlace) {
+            let hasGround = false;
+            for (let cx = 0; cx < 8; cx++) {
+              if (ry + 8 < this.worldHeight) {
+                const below = materialMap[ry + 8][rx + cx];
+                if (below !== 'air' && below !== 'water') {
+                  hasGround = true;
+                  break;
+                }
+              }
+            }
+            
+            if (hasGround) {
+              // Random tool type
+              const tools = ['shovel', 'pickaxe', 'axe'];
+              const tool = tools[Math.floor(Math.random() * tools.length)];
+              
+              crates.push({
+                x: rx,
+                y: ry,
+                width: 8,
+                height: 8,
+                tool: tool
+              });
+            }
+          }
+        }
+      }
+    }
+    
+    return crates;
+  }
+  
   startGame() {
     this.gameMode = true;
     
@@ -381,25 +440,30 @@ class WorldManager {
       // Update player
       this.player.update(this.materialMap, this.worldWidth, this.worldHeight);
       
+      // Check crate collisions
+      this.checkCrateCollisions();
+      
       // Handle mining
       if (this.mining && this.player) {
-        const brokenBlock = this.player.updateMining(this.materialMap, this.worldWidth, this.worldHeight, getMaterial, deltaTime);
+        const brokenBlocks = this.player.updateMining(this.materialMap, this.worldWidth, this.worldHeight, getMaterial, deltaTime);
         
-        if (brokenBlock) {
-          const { x, y, material } = brokenBlock;
-          
-          // Convert grass to dirt when broken
-          const mat = getMaterial(material);
-          const droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
-          
-          // Add to inventory
-          this.player.addToInventory(droppedMaterial, 1);
-          
-          // Remove block from world
-          this.materialMap[y][x] = 'air';
-          
-          // Mark for physics update
-          this.markForPhysics(x, y);
+        if (brokenBlocks) {
+          for (const brokenBlock of brokenBlocks) {
+            const { x, y, material } = brokenBlock;
+            
+            // Convert grass to dirt when broken
+            const mat = getMaterial(material);
+            const droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
+            
+            // Add to inventory
+            this.player.addToInventory(droppedMaterial, 1);
+            
+            // Remove block from world
+            this.materialMap[y][x] = 'air';
+            
+            // Mark for physics update
+            this.markForPhysics(x, y);
+          }
         }
       }
       
@@ -502,6 +566,32 @@ class WorldManager {
     }
   }
   
+  checkCrateCollisions() {
+    if (!this.player || !this.crates) return;
+    
+    const playerBox = {
+      x: this.player.x,
+      y: this.player.y,
+      width: this.player.width,
+      height: this.player.height
+    };
+    
+    for (let i = this.crates.length - 1; i >= 0; i--) {
+      const crate = this.crates[i];
+      
+      // Check overlap
+      if (playerBox.x < crate.x + crate.width &&
+          playerBox.x + playerBox.width > crate.x &&
+          playerBox.y < crate.y + crate.height &&
+          playerBox.y + playerBox.height > crate.y) {
+        
+        // Pick up crate - add tool to inventory
+        this.player.addToInventory(crate.tool, 1);
+        this.crates.splice(i, 1);
+      }
+    }
+  }
+  
   renderGameView() {
     // Clear
     for (let i = 0; i < this.renderer.imageData.data.length; i += 4) {
@@ -524,6 +614,31 @@ class WorldManager {
         const screenX = x - startX;
         const screenY = y - startY;
         this.renderer.setPixel(screenX, screenY, ...material.color);
+      }
+    }
+    
+    // Render crates
+    if (this.crates) {
+      for (const crate of this.crates) {
+        // Only render if in view
+        if (crate.x + crate.width >= startX && crate.x < endX &&
+            crate.y + crate.height >= startY && crate.y < endY) {
+          
+          // Brown crate color
+          for (let cy = 0; cy < crate.height; cy++) {
+            for (let cx = 0; cx < crate.width; cx++) {
+              const screenX = crate.x + cx - startX;
+              const screenY = crate.y + cy - startY;
+              
+              // Border
+              if (cx === 0 || cx === crate.width - 1 || cy === 0 || cy === crate.height - 1) {
+                this.renderer.setPixel(screenX, screenY, 101, 67, 33);
+              } else {
+                this.renderer.setPixel(screenX, screenY, 139, 90, 43);
+              }
+            }
+          }
+        }
       }
     }
     
@@ -777,6 +892,12 @@ class WorldManager {
     this.statusEl.textContent = 'Pass 7: Ore veins...';
     materialMap = generator.addOres(materialMap);
     this.materialMap = materialMap;
+    await this.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
+    // Layer 8: Spawn crates
+    this.statusEl.textContent = 'Pass 8: Placing crates...';
+    this.crates = this.spawnCrates(materialMap);
     await this.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
