@@ -478,6 +478,9 @@ class WorldManager {
         this.updateFallingBlocks();
       }
       
+      // Check for floating blocks periodically
+      this.checkFloatingBlocks();
+      
       // Update camera to follow player
       this.camera.x = Math.floor(this.player.x - this.renderer.viewWidth / 2 + this.player.width / 2);
       this.camera.y = Math.floor(this.player.y - this.renderer.viewHeight / 2 + this.player.height / 2);
@@ -510,6 +513,33 @@ class WorldManager {
     }
   }
   
+  checkFloatingBlocks() {
+    // Periodically check for floating blocks that should fall
+    if (!this.floatingCheckCounter) this.floatingCheckCounter = 0;
+    this.floatingCheckCounter++;
+    
+    // Check every 30 frames
+    if (this.floatingCheckCounter < 30) return;
+    this.floatingCheckCounter = 0;
+    
+    // Sample random positions to check for floating blocks
+    const samples = 50;
+    for (let i = 0; i < samples; i++) {
+      const x = Math.floor(Math.random() * this.worldWidth);
+      const y = Math.floor(Math.random() * (this.worldHeight - 1));
+      
+      const materialId = this.materialMap[y][x];
+      const material = getMaterial(materialId);
+      
+      if (material.falling && y < this.worldHeight - 1) {
+        const below = this.materialMap[y + 1][x];
+        if (below === 'air' || (materialId === 'water' && below !== 'water')) {
+          this.markForPhysics(x, y);
+        }
+      }
+    }
+  }
+  
   updateFallingBlocks() {
     if (!this.physicsQueue) return;
     
@@ -529,42 +559,78 @@ class WorldManager {
       const below = this.materialMap[y + 1][x];
       const belowMaterial = getMaterial(below);
       
-      // Can fall into air or less dense liquids
-      if (below === 'air' || (material.id === 'water' && !belowMaterial.solid)) {
-        // Swap
-        this.materialMap[y + 1][x] = materialId;
-        this.materialMap[y][x] = below;
-        
-        // Continue checking this position
-        this.markForPhysics(x, y + 1);
-      } else if (materialId === 'sand') {
-        // Sand can slide diagonally
-        const leftBelow = x > 0 ? this.materialMap[y + 1][x - 1] : 'stone';
-        const rightBelow = x < this.worldWidth - 1 ? this.materialMap[y + 1][x + 1] : 'stone';
-        const left = x > 0 ? this.materialMap[y][x - 1] : 'stone';
-        const right = x < this.worldWidth - 1 ? this.materialMap[y][x + 1] : 'stone';
-        
-        if (leftBelow === 'air' && left === 'air' && Math.random() < 0.5) {
-          this.materialMap[y + 1][x - 1] = materialId;
+      // Water behavior
+      if (materialId === 'water') {
+        // First try to fall
+        if (below === 'air') {
+          this.materialMap[y + 1][x] = 'water';
           this.materialMap[y][x] = 'air';
-          this.markForPhysics(x - 1, y + 1);
-        } else if (rightBelow === 'air' && right === 'air') {
-          this.materialMap[y + 1][x + 1] = materialId;
-          this.materialMap[y][x] = 'air';
-          this.markForPhysics(x + 1, y + 1);
+          this.markForPhysics(x, y + 1);
+          continue;
         }
-      } else if (materialId === 'water') {
-        // Water can spread horizontally
+        
+        // Try to spread horizontally if can't fall
         const left = x > 0 ? this.materialMap[y][x - 1] : 'stone';
         const right = x < this.worldWidth - 1 ? this.materialMap[y][x + 1] : 'stone';
+        const leftBelow = x > 0 && y < this.worldHeight - 1 ? this.materialMap[y + 1][x - 1] : 'stone';
+        const rightBelow = x < this.worldWidth - 1 && y < this.worldHeight - 1 ? this.materialMap[y + 1][x + 1] : 'stone';
         
-        if (left === 'air' && Math.random() < 0.3) {
+        // Prefer flowing into spaces with air below
+        if (left === 'air' && leftBelow === 'air' && Math.random() < 0.7) {
           this.materialMap[y][x - 1] = 'water';
           this.markForPhysics(x - 1, y);
-        }
-        if (right === 'air' && Math.random() < 0.3) {
+        } else if (right === 'air' && rightBelow === 'air' && Math.random() < 0.7) {
           this.materialMap[y][x + 1] = 'water';
           this.markForPhysics(x + 1, y);
+        } else if (left === 'air' && Math.random() < 0.4) {
+          this.materialMap[y][x - 1] = 'water';
+          this.markForPhysics(x - 1, y);
+        } else if (right === 'air' && Math.random() < 0.4) {
+          this.materialMap[y][x + 1] = 'water';
+          this.markForPhysics(x + 1, y);
+        }
+        
+        continue;
+      }
+      
+      // Sand behavior
+      if (materialId === 'sand') {
+        // First try to fall straight down
+        if (below === 'air' || below === 'water') {
+          this.materialMap[y + 1][x] = materialId;
+          this.materialMap[y][x] = below;
+          this.markForPhysics(x, y + 1);
+          continue;
+        }
+        
+        // Try diagonal falling
+        const leftBelow = x > 0 && y < this.worldHeight - 1 ? this.materialMap[y + 1][x - 1] : 'stone';
+        const rightBelow = x < this.worldWidth - 1 && y < this.worldHeight - 1 ? this.materialMap[y + 1][x + 1] : 'stone';
+        const left = x > 0 ? this.materialMap[y][x - 1] : 'stone';
+        const right = x < this.worldWidth - 1 ? this.materialMap[y][x + 1] : 'stone';
+        
+        const canSlideLeft = (leftBelow === 'air' || leftBelow === 'water') && (left === 'air' || left === 'water');
+        const canSlideRight = (rightBelow === 'air' || rightBelow === 'water') && (right === 'air' || right === 'water');
+        
+        if (canSlideLeft && canSlideRight) {
+          // Choose randomly
+          if (Math.random() < 0.5) {
+            this.materialMap[y + 1][x - 1] = materialId;
+            this.materialMap[y][x] = left;
+            this.markForPhysics(x - 1, y + 1);
+          } else {
+            this.materialMap[y + 1][x + 1] = materialId;
+            this.materialMap[y][x] = right;
+            this.markForPhysics(x + 1, y + 1);
+          }
+        } else if (canSlideLeft) {
+          this.materialMap[y + 1][x - 1] = materialId;
+          this.materialMap[y][x] = left;
+          this.markForPhysics(x - 1, y + 1);
+        } else if (canSlideRight) {
+          this.materialMap[y + 1][x + 1] = materialId;
+          this.materialMap[y][x] = right;
+          this.markForPhysics(x + 1, y + 1);
         }
       }
     }
