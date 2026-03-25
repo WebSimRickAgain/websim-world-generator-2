@@ -244,6 +244,79 @@ export class WorldGenerator {
     return materials;
   }
   
+  // Refine ocean edges with beach tapering
+  refineOceanEdges(materialMap, surfaceHeights) {
+    const oceanWidth = Math.floor(this.width * 0.15);
+    const beachWidth = 25; // Width of beach transition zone
+    
+    for (let x = 0; x < this.width; x++) {
+      const { y: surfaceY, biome } = surfaceHeights[x];
+      
+      // Left ocean edge
+      if (x >= oceanWidth - beachWidth && x < oceanWidth + 5) {
+        const distFromEdge = x - (oceanWidth - beachWidth);
+        const beachDepth = Math.floor(8 * (1 - distFromEdge / beachWidth));
+        
+        for (let y = surfaceY; y < surfaceY + Math.max(beachDepth, 3); y++) {
+          if (y >= 0 && y < this.height && materialMap[y][x] !== 'air' && materialMap[y][x] !== 'water') {
+            materialMap[y][x] = 'sand';
+          }
+        }
+      }
+      
+      // Right ocean edge
+      const rightOceanStart = this.width - oceanWidth;
+      if (x >= rightOceanStart - 5 && x < rightOceanStart + beachWidth) {
+        const distFromEdge = (rightOceanStart + beachWidth) - x;
+        const beachDepth = Math.floor(8 * (1 - distFromEdge / beachWidth));
+        
+        for (let y = surfaceY; y < surfaceY + Math.max(beachDepth, 3); y++) {
+          if (y >= 0 && y < this.height && materialMap[y][x] !== 'air' && materialMap[y][x] !== 'water') {
+            materialMap[y][x] = 'sand';
+          }
+        }
+      }
+    }
+    
+    return materialMap;
+  }
+  
+  // Blend surface geology between biomes
+  refineSurfaceTransitions(materialMap, surfaceHeights) {
+    const blendWidth = 30; // Width of transition zones between biomes
+    
+    for (let x = 1; x < this.width - 1; x++) {
+      const { y: surfaceY, biome } = surfaceHeights[x];
+      const prevBiome = surfaceHeights[x - 1].biome;
+      const nextBiome = surfaceHeights[x + 1].biome;
+      
+      // Detect biome boundaries
+      if (biome !== prevBiome || biome !== nextBiome) {
+        // In transition zone
+        const transitionDepth = 15;
+        
+        for (let y = surfaceY; y < surfaceY + transitionDepth; y++) {
+          if (y >= 0 && y < this.height) {
+            const current = materialMap[y][x];
+            
+            // Blend materials at boundaries
+            if (current === 'grass' && (prevBiome === 'desert' || nextBiome === 'desert')) {
+              if (Math.random() < 0.3) materialMap[y][x] = 'sand';
+            } else if (current === 'grass' && (prevBiome === 'snow' || nextBiome === 'snow')) {
+              if (Math.random() < 0.2) materialMap[y][x] = 'snow';
+            } else if (current === 'sand' && (prevBiome === 'forest' || nextBiome === 'forest')) {
+              if (Math.random() < 0.25) materialMap[y][x] = 'dirt';
+            } else if (current === 'snow' && (prevBiome === 'forest' || nextBiome === 'forest')) {
+              if (Math.random() < 0.3) materialMap[y][x] = 'grass';
+            }
+          }
+        }
+      }
+    }
+    
+    return materialMap;
+  }
+  
   // Add ore deposits in veins
   addOres(materialMap) {
     const oreMap = materialMap.map(row => [...row]);

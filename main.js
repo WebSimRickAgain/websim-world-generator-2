@@ -80,8 +80,20 @@ class WorldManager {
     await this.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 5: Ores
-    this.statusEl.textContent = 'Pass 5: Ore veins...';
+    // Layer 5: Ocean refinement
+    this.statusEl.textContent = 'Pass 5: Ocean beaches...';
+    materialMap = generator.refineOceanEdges(materialMap, surfaceHeights);
+    await this.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
+    // Layer 6: Surface blending
+    this.statusEl.textContent = 'Pass 6: Surface blending...';
+    materialMap = generator.refineSurfaceTransitions(materialMap, surfaceHeights);
+    await this.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
+    // Layer 7: Ores
+    this.statusEl.textContent = 'Pass 7: Ore veins...';
     materialMap = generator.addOres(materialMap);
     this.materialMap = materialMap;
     await this.renderMaterials(materialMap);
