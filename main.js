@@ -502,13 +502,21 @@ class WorldManager {
   markForPhysics(x, y) {
     if (!this.physicsQueue) this.physicsQueue = new Set();
     
-    // Mark surrounding blocks for physics check
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
+    // Mark surrounding blocks for physics check - larger radius for water
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
         const nx = x + dx;
         const ny = y + dy;
         if (nx >= 0 && nx < this.worldWidth && ny >= 0 && ny < this.worldHeight) {
-          this.physicsQueue.add(`${nx},${ny}`);
+          const material = this.materialMap[ny][nx];
+          // Always mark water blocks and blocks above water
+          if (material === 'water' || (ny > 0 && this.materialMap[ny - 1][nx] === 'water')) {
+            this.physicsQueue.add(`${nx},${ny}`);
+          }
+          // Mark blocks around the changed position
+          if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+            this.physicsQueue.add(`${nx},${ny}`);
+          }
         }
       }
     }
@@ -519,12 +527,12 @@ class WorldManager {
     if (!this.floatingCheckCounter) this.floatingCheckCounter = 0;
     this.floatingCheckCounter++;
     
-    // Check every 30 frames
-    if (this.floatingCheckCounter < 30) return;
+    // Check every 15 frames for more responsive water
+    if (this.floatingCheckCounter < 15) return;
     this.floatingCheckCounter = 0;
     
     // Sample random positions to check for floating blocks
-    const samples = 50;
+    const samples = 100; // More samples for better coverage
     for (let i = 0; i < samples; i++) {
       const x = Math.floor(Math.random() * this.worldWidth);
       const y = Math.floor(Math.random() * (this.worldHeight - 1));
@@ -535,7 +543,7 @@ class WorldManager {
       if (material.falling && y < this.worldHeight - 1) {
         const below = this.materialMap[y + 1][x];
         if (below === 'air' || (materialId === 'water' && below !== 'water')) {
-          this.markForPhysics(x, y);
+          this.physicsQueue.add(`${x},${y}`);
         }
       }
     }
@@ -544,10 +552,13 @@ class WorldManager {
   updateFallingBlocks() {
     if (!this.physicsQueue) return;
     
-    const toProcess = Array.from(this.physicsQueue).slice(0, 200); // Process more particles per frame
-    this.physicsQueue.clear();
+    const toProcess = Array.from(this.physicsQueue).slice(0, 300); // Process more particles per frame
+    const processed = new Set();
     
     for (const key of toProcess) {
+      if (processed.has(key)) continue;
+      processed.add(key);
+      
       const [x, y] = key.split(',').map(Number);
       
       if (y >= this.worldHeight - 1) continue;
@@ -560,12 +571,21 @@ class WorldManager {
       const below = this.materialMap[y + 1][x];
       const belowMaterial = getMaterial(below);
       
-      // Water behavior - removed spreading, only falls
+      // Water behavior - only falls straight down
       if (materialId === 'water') {
         if (below === 'air') {
           this.materialMap[y + 1][x] = 'water';
           this.materialMap[y][x] = 'air';
-          this.markForPhysics(x, y + 1);
+          // Mark blocks around the new water position
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx;
+              const ny = y + 1 + dy;
+              if (nx >= 0 && nx < this.worldWidth && ny >= 0 && ny < this.worldHeight) {
+                this.physicsQueue.add(`${nx},${ny}`);
+              }
+            }
+          }
         }
         continue;
       }
