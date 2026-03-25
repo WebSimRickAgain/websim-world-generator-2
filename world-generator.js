@@ -107,6 +107,37 @@ export class WorldGenerator {
       });
     }
     
+    // Create gentle slopes at ocean transitions
+    const oceanWidth = Math.floor(this.width * 0.15);
+    const transitionWidth = 80; // Distance over which to blend
+    
+    // Left ocean transition
+    for (let x = oceanWidth; x < oceanWidth + transitionWidth; x++) {
+      if (x >= this.width) break;
+      
+      const oceanHeight = smoothed[oceanWidth - 1].y;
+      const landHeight = smoothed[oceanWidth + transitionWidth - 1].y;
+      const progress = (x - oceanWidth) / transitionWidth;
+      
+      // Smooth interpolation
+      const blendedHeight = oceanHeight + (landHeight - oceanHeight) * progress * progress;
+      smoothed[x].y = Math.floor(blendedHeight);
+    }
+    
+    // Right ocean transition
+    const rightOceanStart = this.width - oceanWidth;
+    for (let x = rightOceanStart - transitionWidth; x < rightOceanStart; x++) {
+      if (x < 0) continue;
+      
+      const landHeight = smoothed[rightOceanStart - transitionWidth].y;
+      const oceanHeight = smoothed[rightOceanStart].y;
+      const progress = (x - (rightOceanStart - transitionWidth)) / transitionWidth;
+      
+      // Smooth interpolation
+      const blendedHeight = landHeight + (oceanHeight - landHeight) * progress * progress;
+      smoothed[x].y = Math.floor(blendedHeight);
+    }
+    
     return smoothed;
   }
   
