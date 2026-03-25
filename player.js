@@ -20,6 +20,18 @@ export class Player {
       right: false,
       jump: false
     };
+    
+    // Mining properties
+    this.miningRange = 50; // pixels
+    this.miningProgress = 0;
+    this.miningTarget = null;
+    
+    // Inventory
+    this.inventory = {};
+  }
+  
+  addToInventory(material, amount = 1) {
+    this.inventory[material] = (this.inventory[material] || 0) + amount;
   }
   
   update(worldMap, worldWidth, worldHeight) {
@@ -112,6 +124,67 @@ export class Player {
     return material !== 'air' && material !== 'water';
   }
   
+  startMining(worldX, worldY, getMaterial) {
+    const dx = worldX - (this.x + this.width / 2);
+    const dy = worldY - (this.y + this.height / 2);
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    
+    if (distance <= this.miningRange) {
+      this.miningTarget = { x: worldX, y: worldY };
+      this.miningProgress = 0;
+    }
+  }
+  
+  updateMining(worldMap, worldWidth, worldHeight, getMaterial, deltaTime = 1) {
+    if (!this.miningTarget) return null;
+    
+    const { x, y } = this.miningTarget;
+    
+    // Check if target is still in range
+    const dx = x - (this.x + this.width / 2);
+    const dy = y - (this.y + this.height / 2);
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    
+    if (distance > this.miningRange) {
+      this.miningTarget = null;
+      this.miningProgress = 0;
+      return null;
+    }
+    
+    // Check if block exists
+    if (x < 0 || x >= worldWidth || y < 0 || y >= worldHeight) {
+      this.miningTarget = null;
+      return null;
+    }
+    
+    const materialId = worldMap[Math.floor(y)][Math.floor(x)];
+    const material = getMaterial(materialId);
+    
+    if (!material.destructible) {
+      this.miningTarget = null;
+      return null;
+    }
+    
+    // Progress mining based on hardness
+    const miningSpeed = 1 / (material.hardness || 1);
+    this.miningProgress += miningSpeed * deltaTime;
+    
+    // Block broken
+    if (this.miningProgress >= 1) {
+      this.miningProgress = 0;
+      const targetPos = this.miningTarget;
+      this.miningTarget = null;
+      return { x: Math.floor(targetPos.x), y: Math.floor(targetPos.y), material: materialId };
+    }
+    
+    return null;
+  }
+  
+  stopMining() {
+    this.miningTarget = null;
+    this.miningProgress = 0;
+  }
+  
   render(renderer, camera) {
     const screenX = this.x - camera.x;
     const screenY = this.y - camera.y;
@@ -125,6 +198,18 @@ export class Player {
           255, 100, 100 // Red player
         );
       }
+    }
+    
+    // Draw mining indicator
+    if (this.miningTarget) {
+      const targetScreenX = Math.floor(this.miningTarget.x - camera.x);
+      const targetScreenY = Math.floor(this.miningTarget.y - camera.y);
+      
+      // Draw progress as outline
+      const progress = Math.floor(this.miningProgress * 255);
+      renderer.setPixel(targetScreenX, targetScreenY, 255, 255, 0);
+      renderer.setPixel(targetScreenX + 1, targetScreenY, progress, progress, 0);
+      renderer.setPixel(targetScreenX, targetScreenY + 1, progress, progress, 0);
     }
   }
 }

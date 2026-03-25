@@ -62,6 +62,57 @@ class WorldManager {
         this.player.keys.right = false;
       }
     });
+    
+    // Mouse/touch controls for mining
+    this.canvas.addEventListener('mousedown', (e) => this.handleMiningStart(e));
+    this.canvas.addEventListener('mousemove', (e) => this.handleMiningMove(e));
+    this.canvas.addEventListener('mouseup', () => this.handleMiningEnd());
+    this.canvas.addEventListener('mouseleave', () => this.handleMiningEnd());
+    
+    this.canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.handleMiningStart(e.touches[0]);
+    });
+    this.canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      this.handleMiningMove(e.touches[0]);
+    });
+    this.canvas.addEventListener('touchend', () => this.handleMiningEnd());
+  }
+  
+  handleMiningStart(e) {
+    if (!this.gameMode) return;
+    this.mining = true;
+    this.updateMiningTarget(e);
+  }
+  
+  handleMiningMove(e) {
+    if (!this.gameMode || !this.mining) return;
+    this.updateMiningTarget(e);
+  }
+  
+  handleMiningEnd() {
+    if (!this.gameMode) return;
+    this.mining = false;
+    if (this.player) {
+      this.player.stopMining();
+    }
+  }
+  
+  updateMiningTarget(e) {
+    if (!this.player) return;
+    
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = this.renderer.viewWidth / rect.width;
+    const scaleY = this.renderer.viewHeight / rect.height;
+    
+    const screenX = (e.clientX - rect.left) * scaleX;
+    const screenY = (e.clientY - rect.top) * scaleY;
+    
+    const worldX = Math.floor(screenX + this.camera.x);
+    const worldY = Math.floor(screenY + this.camera.y);
+    
+    this.player.startMining(worldX, worldY, getMaterial);
   }
   
   async setupMobileControls() {
@@ -200,11 +251,46 @@ class WorldManager {
   }
   
   startGameLoop() {
-    const gameLoop = () => {
+    let lastTime = performance.now();
+    this.physicsAccumulator = 0;
+    
+    const gameLoop = (currentTime) => {
       if (!this.gameMode) return;
+      
+      const deltaTime = Math.min((currentTime - lastTime) / 16.67, 2); // Cap at 2x speed
+      lastTime = currentTime;
       
       // Update player
       this.player.update(this.materialMap, this.worldWidth, this.worldHeight);
+      
+      // Handle mining
+      if (this.mining && this.player) {
+        const brokenBlock = this.player.updateMining(this.materialMap, this.worldWidth, this.worldHeight, getMaterial, deltaTime);
+        
+        if (brokenBlock) {
+          const { x, y, material } = brokenBlock;
+          
+          // Convert grass to dirt when broken
+          const mat = getMaterial(material);
+          const droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
+          
+          // Add to inventory
+          this.player.addToInventory(droppedMaterial, 1);
+          
+          // Remove block from world
+          this.materialMap[y][x] = 'air';
+          
+          // Mark for physics update
+          this.markForPhysics(x, y);
+        }
+      }
+      
+      // Physics updates for falling blocks
+      this.physicsAccumulator += deltaTime;
+      if (this.physicsAccumulator >= 1) {
+        this.physicsAccumulator = 0;
+        this.updateFallingBlocks();
+      }
       
       // Update camera to follow player
       this.camera.x = Math.floor(this.player.x - this.renderer.viewWidth / 2 + this.player.width / 2);
@@ -220,7 +306,82 @@ class WorldManager {
       this.gameLoopId = requestAnimationFrame(gameLoop);
     };
     
-    gameLoop();
+    this.gameLoopId = requestAnimationFrame(gameLoop);
+  }
+  
+  markForPhysics(x, y) {
+    if (!this.physicsQueue) this.physicsQueue = new Set();
+    
+    // Mark surrounding blocks for physics check
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && nx < this.worldWidth && ny >= 0 && ny < this.worldHeight) {
+          this.physicsQueue.add(`${nx},${ny}`);
+        }
+      }
+    }
+  }
+  
+  updateFallingBlocks() {
+    if (!this.physicsQueue) return;
+    
+    const toProcess = Array.from(this.physicsQueue);
+    this.physicsQueue.clear();
+    
+    for (const key of toProcess) {
+      const [x, y] = key.split(',').map(Number);
+      
+      if (y >= this.worldHeight - 1) continue;
+      
+      const materialId = this.materialMap[y][x];
+      const material = getMaterial(materialId);
+      
+      if (!material.falling) continue;
+      
+      const below = this.materialMap[y + 1][x];
+      const belowMaterial = getMaterial(below);
+      
+      // Can fall into air or less dense liquids
+      if (below === 'air' || (material.id === 'water' && !belowMaterial.solid)) {
+        // Swap
+        this.materialMap[y + 1][x] = materialId;
+        this.materialMap[y][x] = below;
+        
+        // Continue checking this position
+        this.markForPhysics(x, y + 1);
+      } else if (materialId === 'sand') {
+        // Sand can slide diagonally
+        const leftBelow = x > 0 ? this.materialMap[y + 1][x - 1] : 'stone';
+        const rightBelow = x < this.worldWidth - 1 ? this.materialMap[y + 1][x + 1] : 'stone';
+        const left = x > 0 ? this.materialMap[y][x - 1] : 'stone';
+        const right = x < this.worldWidth - 1 ? this.materialMap[y][x + 1] : 'stone';
+        
+        if (leftBelow === 'air' && left === 'air' && Math.random() < 0.5) {
+          this.materialMap[y + 1][x - 1] = materialId;
+          this.materialMap[y][x] = 'air';
+          this.markForPhysics(x - 1, y + 1);
+        } else if (rightBelow === 'air' && right === 'air') {
+          this.materialMap[y + 1][x + 1] = materialId;
+          this.materialMap[y][x] = 'air';
+          this.markForPhysics(x + 1, y + 1);
+        }
+      } else if (materialId === 'water') {
+        // Water can spread horizontally
+        const left = x > 0 ? this.materialMap[y][x - 1] : 'stone';
+        const right = x < this.worldWidth - 1 ? this.materialMap[y][x + 1] : 'stone';
+        
+        if (left === 'air' && Math.random() < 0.3) {
+          this.materialMap[y][x - 1] = 'water';
+          this.markForPhysics(x - 1, y);
+        }
+        if (right === 'air' && Math.random() < 0.3) {
+          this.materialMap[y][x + 1] = 'water';
+          this.markForPhysics(x + 1, y);
+        }
+      }
+    }
   }
   
   renderGameView() {
@@ -251,8 +412,32 @@ class WorldManager {
     // Render player
     this.player.render(this.renderer, this.camera);
     
+    // Render inventory UI
+    this.renderInventoryUI();
+    
     // Display
     this.renderer.render();
+  }
+  
+  renderInventoryUI() {
+    // Simple text-based inventory in top-right corner
+    const ctx = this.renderer.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(this.canvas.width - 150, 10, 140, Object.keys(this.player.inventory).length * 20 + 30);
+    
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px monospace';
+    ctx.fillText('Inventory:', this.canvas.width - 145, 30);
+    
+    let yOffset = 50;
+    for (const [material, count] of Object.entries(this.player.inventory)) {
+      if (count > 0) {
+        ctx.fillText(`${material}: ${count}`, this.canvas.width - 145, yOffset);
+        yOffset += 20;
+      }
+    }
+    ctx.restore();
   }
   
   async generateWorldLayers() {
