@@ -18,6 +18,12 @@ class WorldManager {
     this.player = null;
     this.camera = { x: 0, y: 0 };
     
+    // Hotbar UI state
+    this.hotbarVisible = false;
+    this.hotbarY = 100; // Offset from bottom (hidden position)
+    this.hotbarTargetY = 100;
+    this.hotbarShowTime = 0;
+    
     this.setupControls();
     this.generateWorld();
   }
@@ -78,6 +84,82 @@ class WorldManager {
       this.handleMiningMove(e.touches[0]);
     });
     this.canvas.addEventListener('touchend', () => this.handleMiningEnd());
+    
+    // Hotbar number keys
+    window.addEventListener('keydown', (e) => {
+      if (!this.gameMode) return;
+      
+      const num = parseInt(e.key);
+      if (num >= 1 && num <= 9) {
+        this.player.selectHotbarSlot(num - 1);
+        this.showHotbar();
+      } else if (e.key === '0') {
+        this.player.selectHotbarSlot(9);
+        this.showHotbar();
+      }
+    });
+    
+    // Mouse wheel to show hotbar
+    window.addEventListener('wheel', (e) => {
+      if (!this.gameMode) return;
+      this.showHotbar();
+    });
+    
+    // Tap bottom of screen to show hotbar, or tap hotbar slots (mobile)
+    this.canvas.addEventListener('click', (e) => {
+      if (!this.gameMode) return;
+      
+      const rect = this.canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      
+      // Check if clicking on hotbar slots
+      if (this.hotbarSlotBounds && this.hotbarY < 50) {
+        for (let i = 0; i < this.hotbarSlotBounds.length; i++) {
+          const slot = this.hotbarSlotBounds[i];
+          if (clickX >= slot.x && clickX <= slot.x + slot.width &&
+              clickY >= slot.y && clickY <= slot.y + slot.height) {
+            this.player.selectHotbarSlot(i);
+            this.showHotbar();
+            return;
+          }
+        }
+      }
+      
+      // Otherwise check if tapping bottom to show
+      const bottomThreshold = rect.height * 0.85;
+      if (clickY > bottomThreshold) {
+        this.showHotbar();
+      }
+    });
+  }
+  
+  showHotbar() {
+    this.hotbarVisible = true;
+    this.hotbarTargetY = 10;
+    this.hotbarShowTime = 3.0; // Show for 3 seconds
+  }
+  
+  hideHotbar() {
+    this.hotbarTargetY = 100;
+  }
+  
+  updateHotbar(deltaTime) {
+    // Animate hotbar position
+    const speed = 5;
+    if (this.hotbarY < this.hotbarTargetY) {
+      this.hotbarY = Math.min(this.hotbarTargetY, this.hotbarY + speed);
+    } else if (this.hotbarY > this.hotbarTargetY) {
+      this.hotbarY = Math.max(this.hotbarTargetY, this.hotbarY - speed);
+    }
+    
+    // Auto-hide timer
+    if (this.hotbarShowTime > 0) {
+      this.hotbarShowTime -= deltaTime / 60; // Convert to seconds
+      if (this.hotbarShowTime <= 0) {
+        this.hideHotbar();
+      }
+    }
   }
   
   handleMiningStart(e) {
@@ -260,6 +342,9 @@ class WorldManager {
       const deltaTime = Math.min((currentTime - lastTime) / 16.67, 2); // Cap at 2x speed
       lastTime = currentTime;
       
+      // Update hotbar
+      this.updateHotbar(deltaTime);
+      
       // Update player
       this.player.update(this.materialMap, this.worldWidth, this.worldHeight);
       
@@ -415,6 +500,9 @@ class WorldManager {
     // Render inventory UI
     this.renderInventoryUI();
     
+    // Render hotbar
+    this.renderHotbar();
+    
     // Display
     this.renderer.render();
   }
@@ -437,6 +525,65 @@ class WorldManager {
         yOffset += 20;
       }
     }
+    ctx.restore();
+  }
+  
+  renderHotbar() {
+    const ctx = this.renderer.ctx;
+    ctx.save();
+    
+    const slotSize = 50;
+    const spacing = 5;
+    const totalWidth = slotSize * 10 + spacing * 9;
+    const startX = (this.canvas.width - totalWidth) / 2;
+    const bottomY = this.canvas.height - this.hotbarY;
+    
+    // Only render if visible enough
+    if (this.hotbarY > 95) {
+      ctx.restore();
+      return;
+    }
+    
+    // Background
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    ctx.fillRect(startX - 10, bottomY - 10, totalWidth + 20, slotSize + 20);
+    
+    // Render each slot
+    for (let i = 0; i < 10; i++) {
+      const x = startX + i * (slotSize + spacing);
+      const y = bottomY;
+      
+      // Slot background
+      if (i === this.player.selectedSlot) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      } else {
+        ctx.fillStyle = 'rgba(60, 60, 60, 0.8)';
+      }
+      ctx.fillRect(x, y, slotSize, slotSize);
+      
+      // Slot border
+      ctx.strokeStyle = i === this.player.selectedSlot ? '#fff' : '#555';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, slotSize, slotSize);
+      
+      // Slot number
+      ctx.fillStyle = '#fff';
+      ctx.font = '12px monospace';
+      ctx.fillText(i === 9 ? '0' : String(i + 1), x + 5, y + 15);
+      
+      // Item in slot
+      const item = this.player.hotbar[i];
+      if (item) {
+        ctx.font = '10px monospace';
+        ctx.fillText(item.material, x + 5, y + 35);
+        ctx.fillText(`x${item.count}`, x + 5, y + 47);
+      }
+      
+      // Check for clicks on this slot (mobile)
+      this.hotbarSlotBounds = this.hotbarSlotBounds || [];
+      this.hotbarSlotBounds[i] = { x, y, width: slotSize, height: slotSize };
+    }
+    
     ctx.restore();
   }
   

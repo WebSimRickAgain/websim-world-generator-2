@@ -28,6 +28,20 @@ export class Player {
     
     // Inventory
     this.inventory = {};
+    
+    // Hotbar (10 slots)
+    this.hotbar = new Array(10).fill(null);
+    this.selectedSlot = 0;
+  }
+  
+  selectHotbarSlot(slot) {
+    if (slot >= 0 && slot < 10) {
+      this.selectedSlot = slot;
+    }
+  }
+  
+  getSelectedItem() {
+    return this.hotbar[this.selectedSlot];
   }
   
   addToInventory(material, amount = 1) {
