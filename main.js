@@ -66,22 +66,77 @@ class WorldManager {
       }
     });
     
-    // Mouse/touch controls for mining
-    this.canvas.addEventListener('mousedown', (e) => this.handleMiningStart(e));
-    this.canvas.addEventListener('mousemove', (e) => this.handleMiningMove(e));
+    // Unified pointer controls for UI and mining
+    const handlePointerDown = (e, clientX, clientY) => {
+      if (!this.gameMode) return;
+      
+      const rect = this.canvas.getBoundingClientRect();
+      const scaleX = this.canvas.width / rect.width;
+      const scaleY = this.canvas.height / rect.height;
+      const px = (clientX - rect.left) * scaleX;
+      const py = (clientY - rect.top) * scaleY;
+      
+      // 1. Check inventory button
+      if (this.inventoryButtonBounds) {
+        const btn = this.inventoryButtonBounds;
+        if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
+          this.inventoryOpen = !this.inventoryOpen;
+          return; // Handled by UI
+        }
+      }
+      
+      // 2. Check inventory panel clicks
+      if (this.inventoryOpen) {
+        if (this.inventorySlotBounds) {
+          for (let i = 0; i < this.inventorySlotBounds.length; i++) {
+            const slot = this.inventorySlotBounds[i];
+            if (px >= slot.x && px <= slot.x + slot.width && py >= slot.y && py <= slot.y + slot.height) {
+              this.handleInventorySlotClick(i);
+              return; // Handled by UI
+            }
+          }
+        }
+        // If clicking inside the inventory panel but not a slot, still block mining
+        if (this.inventoryPanelBounds) {
+          const pb = this.inventoryPanelBounds;
+          if (px >= pb.x && px <= pb.x + pb.width && py >= pb.y && py <= pb.y + pb.height) {
+            return; // Block mining
+          }
+        }
+      }
+      
+      // 3. Check hotbar slots
+      if (this.hotbarSlotBounds) {
+        for (let i = 0; i < this.hotbarSlotBounds.length; i++) {
+          const slot = this.hotbarSlotBounds[i];
+          if (px >= slot.x && px <= slot.x + slot.width && py >= slot.y && py <= slot.y + slot.height) {
+            this.player.selectHotbarSlot(i);
+            return; // Handled by UI
+          }
+        }
+      }
+      
+      // If no UI was clicked, start mining
+      this.handleMiningStart(clientX, clientY);
+    };
+
+    this.canvas.addEventListener('mousedown', (e) => handlePointerDown(e, e.clientX, e.clientY));
+    this.canvas.addEventListener('mousemove', (e) => this.handleMiningMove(e.clientX, e.clientY));
     this.canvas.addEventListener('mouseup', () => this.handleMiningEnd());
     this.canvas.addEventListener('mouseleave', () => this.handleMiningEnd());
     
     this.canvas.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.handleMiningStart(e.touches[0]);
-    });
+      e.preventDefault(); // Prevent scroll and double-click zoom
+      handlePointerDown(e, e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    
     this.canvas.addEventListener('touchmove', (e) => {
       e.preventDefault();
-      this.handleMiningMove(e.touches[0]);
-    });
-    this.canvas.addEventListener('touchend', () => this.handleMiningEnd());
+      this.handleMiningMove(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
     
+    this.canvas.addEventListener('touchend', () => this.handleMiningEnd());
+
     // Hotbar number keys
     window.addEventListener('keydown', (e) => {
       if (!this.gameMode) return;
@@ -104,66 +159,6 @@ class WorldManager {
         this.inventoryOpen = false;
       }
     });
-    
-    // Click handlers for inventory
-    this.canvas.addEventListener('click', (e) => {
-      if (!this.gameMode) return;
-      
-      const rect = this.canvas.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const clickY = e.clientY - rect.top;
-      
-      // Check inventory panel clicks
-      if (this.inventoryOpen && this.inventorySlotBounds) {
-        for (let i = 0; i < this.inventorySlotBounds.length; i++) {
-          const slot = this.inventorySlotBounds[i];
-          if (clickX >= slot.x && clickX <= slot.x + slot.width &&
-              clickY >= slot.y && clickY <= slot.y + slot.height) {
-            this.handleInventorySlotClick(i);
-            return;
-          }
-        }
-      }
-      
-      // Check if clicking on hotbar slots
-      if (this.hotbarSlotBounds) {
-        for (let i = 0; i < this.hotbarSlotBounds.length; i++) {
-          const slot = this.hotbarSlotBounds[i];
-          if (clickX >= slot.x && clickX <= slot.x + slot.width &&
-              clickY >= slot.y && clickY <= slot.y + slot.height) {
-            this.player.selectHotbarSlot(i);
-            return;
-          }
-        }
-      }
-      
-      // Check inventory button
-      if (this.inventoryButtonBounds) {
-        const btn = this.inventoryButtonBounds;
-        if (clickX >= btn.x && clickX <= btn.x + btn.width &&
-            clickY >= btn.y && clickY <= btn.y + btn.height) {
-          this.inventoryOpen = !this.inventoryOpen;
-          return;
-        }
-      }
-    });
-    
-    // Touch handler for inventory button
-    this.canvas.addEventListener('touchstart', (e) => {
-      if (!this.gameMode || !this.inventoryButtonBounds) return;
-      
-      const rect = this.canvas.getBoundingClientRect();
-      const touch = e.touches[0];
-      const touchX = touch.clientX - rect.left;
-      const touchY = touch.clientY - rect.top;
-      
-      const btn = this.inventoryButtonBounds;
-      if (touchX >= btn.x && touchX <= btn.x + btn.width &&
-          touchY >= btn.y && touchY <= btn.y + btn.height) {
-        e.preventDefault();
-        this.inventoryOpen = !this.inventoryOpen;
-      }
-    });
   }
   
   handleInventorySlotClick(slotIndex) {
@@ -173,7 +168,23 @@ class WorldManager {
       const material = materials[slotIndex];
       const count = this.player.inventory[material];
       
-      // Find empty hotbar slot or add to existing stack
+      // First try to add to an existing stack of the same material
+      for (let i = 0; i < 10; i++) {
+        if (this.player.hotbar[i] && this.player.hotbar[i].material === material) {
+          const space = 99 - this.player.hotbar[i].count;
+          if (space > 0) {
+            const toMove = Math.min(count, space);
+            this.player.hotbar[i].count += toMove;
+            this.player.inventory[material] -= toMove;
+            if (this.player.inventory[material] <= 0) {
+              delete this.player.inventory[material];
+            }
+            return;
+          }
+        }
+      }
+
+      // If no existing stack or stack is full, find an empty slot
       for (let i = 0; i < 10; i++) {
         if (!this.player.hotbar[i]) {
           this.player.hotbar[i] = { material, count: Math.min(count, 99) };
@@ -187,15 +198,15 @@ class WorldManager {
     }
   }
   
-  handleMiningStart(e) {
+  handleMiningStart(clientX, clientY) {
     if (!this.gameMode) return;
     this.mining = true;
-    this.updateMiningTarget(e);
+    this.updateMiningTarget(clientX, clientY);
   }
   
-  handleMiningMove(e) {
+  handleMiningMove(clientX, clientY) {
     if (!this.gameMode || !this.mining) return;
-    this.updateMiningTarget(e);
+    this.updateMiningTarget(clientX, clientY);
   }
   
   handleMiningEnd() {
@@ -206,15 +217,15 @@ class WorldManager {
     }
   }
   
-  updateMiningTarget(e) {
+  updateMiningTarget(clientX, clientY) {
     if (!this.player) return;
     
     const rect = this.canvas.getBoundingClientRect();
     const scaleX = this.renderer.viewWidth / rect.width;
     const scaleY = this.renderer.viewHeight / rect.height;
     
-    const screenX = (e.clientX - rect.left) * scaleX;
-    const screenY = (e.clientY - rect.top) * scaleY;
+    const screenX = (clientX - rect.left) * scaleX;
+    const screenY = (clientY - rect.top) * scaleY;
     
     const worldX = Math.floor(screenX + this.camera.x);
     const worldY = Math.floor(screenY + this.camera.y);
@@ -519,7 +530,12 @@ class WorldManager {
     // Render player
     this.player.render(this.renderer, this.camera);
     
-    // Render hotbar (always visible)
+    // Display world and player first
+    this.renderer.render();
+    
+    // Render UI overlays on top
+    
+    // Render hotbar
     this.renderHotbar();
     
     // Render inventory panel if open
@@ -529,9 +545,6 @@ class WorldManager {
     
     // Render inventory button
     this.renderInventoryButton();
-    
-    // Display
-    this.renderer.render();
   }
   
   renderInventoryButton() {
@@ -569,10 +582,33 @@ class WorldManager {
     const ctx = this.renderer.ctx;
     ctx.save();
     
-    const panelWidth = 400;
-    const panelHeight = 350;
+    // Scale panel for smaller screens
+    const maxWidth = this.canvas.width - 20;
+    const maxHeight = this.canvas.height - 20;
+    const cols = 8;
+    const rows = 5;
+    const baseSpacing = 5;
+    
+    let slotSize = 45;
+    let spacing = baseSpacing;
+    let panelWidth = slotSize * cols + spacing * (cols - 1) + 30;
+    let panelHeight = slotSize * rows + spacing * (rows - 1) + 80;
+    
+    if (panelWidth > maxWidth || panelHeight > maxHeight) {
+      const scaleX = maxWidth / panelWidth;
+      const scaleY = maxHeight / panelHeight;
+      const scale = Math.min(scaleX, scaleY, 1);
+      
+      slotSize *= scale;
+      spacing *= scale;
+      panelWidth = slotSize * cols + spacing * (cols - 1) + 30 * scale;
+      panelHeight = slotSize * rows + spacing * (rows - 1) + 80 * scale;
+    }
+    
     const panelX = (this.canvas.width - panelWidth) / 2;
     const panelY = (this.canvas.height - panelHeight) / 2;
+    
+    this.inventoryPanelBounds = { x: panelX, y: panelY, width: panelWidth, height: panelHeight };
     
     // Panel background
     ctx.fillStyle = 'rgba(40, 40, 40, 0.95)';
@@ -585,20 +621,17 @@ class WorldManager {
     
     // Title
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('Inventory', panelX + 15, panelY + 25);
+    ctx.font = `bold ${Math.max(12, 16 * (slotSize/45))}px monospace`;
+    ctx.fillText('Inventory', panelX + 15 * (slotSize/45), panelY + 25 * (slotSize/45));
     
     // Close hint
-    ctx.font = '12px monospace';
+    ctx.font = `${Math.max(9, 12 * (slotSize/45))}px monospace`;
     ctx.fillStyle = '#aaa';
-    ctx.fillText('Press Tab or Esc to close', panelX + 15, panelY + 45);
+    ctx.fillText('Press Tab or Esc to close', panelX + 15 * (slotSize/45), panelY + 45 * (slotSize/45));
     
     // Render inventory grid
-    const slotSize = 45;
-    const spacing = 5;
-    const cols = 8;
-    const startX = panelX + 15;
-    const startY = panelY + 60;
+    const startX = panelX + 15 * (slotSize/45);
+    const startY = panelY + 60 * (slotSize/45);
     
     const materials = Object.keys(this.player.inventory).filter(m => this.player.inventory[m] > 0);
     this.inventorySlotBounds = [];
@@ -624,12 +657,12 @@ class WorldManager {
         const count = this.player.inventory[material];
         
         ctx.fillStyle = '#fff';
-        ctx.font = '10px monospace';
+        ctx.font = `${Math.max(8, 10 * (slotSize/45))}px monospace`;
         const textWidth = ctx.measureText(material).width;
-        ctx.fillText(material, x + (slotSize - textWidth) / 2, y + 20);
+        ctx.fillText(material, x + (slotSize - textWidth) / 2, y + slotSize * 0.45);
         
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`×${count}`, x + 5, y + 38);
+        ctx.font = `bold ${Math.max(9, 12 * (slotSize/45))}px monospace`;
+        ctx.fillText(`×${count}`, x + 5 * (slotSize/45), y + slotSize * 0.85);
         
         this.inventorySlotBounds.push({ x, y, width: slotSize, height: slotSize });
       }
@@ -642,15 +675,20 @@ class WorldManager {
     const ctx = this.renderer.ctx;
     ctx.save();
     
-    const slotSize = 45;
-    const spacing = 4;
+    // Scale hotbar for small screens
+    const maxHotbarWidth = this.canvas.width - 20;
+    const baseTotalWidth = 45 * 10 + 4 * 9;
+    const scale = Math.min(1, maxHotbarWidth / baseTotalWidth);
+    
+    const slotSize = 45 * scale;
+    const spacing = 4 * scale;
     const totalWidth = slotSize * 10 + spacing * 9;
     const startX = (this.canvas.width - totalWidth) / 2;
-    const bottomY = this.canvas.height - 60;
+    const bottomY = this.canvas.height - (slotSize + 15);
     
     // Background
     ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    ctx.fillRect(startX - 10, bottomY - 10, totalWidth + 20, slotSize + 20);
+    ctx.fillRect(startX - 5, bottomY - 5, totalWidth + 10, slotSize + 10);
     
     // Render each slot
     for (let i = 0; i < 10; i++) {
@@ -672,19 +710,19 @@ class WorldManager {
       
       // Slot number
       ctx.fillStyle = i === this.player.selectedSlot ? '#fff' : '#aaa';
-      ctx.font = '11px monospace';
-      ctx.fillText(i === 9 ? '0' : String(i + 1), x + 4, y + 14);
+      ctx.font = `${Math.max(8, 11 * scale)}px monospace`;
+      ctx.fillText(i === 9 ? '0' : String(i + 1), x + 4 * scale, y + 14 * scale);
       
       // Item in slot
       const item = this.player.hotbar[i];
       if (item) {
         ctx.fillStyle = '#fff';
-        ctx.font = '9px monospace';
+        ctx.font = `${Math.max(7, 9 * scale)}px monospace`;
         const textWidth = ctx.measureText(item.material).width;
-        ctx.fillText(item.material, x + (slotSize - textWidth) / 2, y + 28);
+        ctx.fillText(item.material, x + (slotSize - textWidth) / 2, y + slotSize * 0.6);
         
-        ctx.font = 'bold 11px monospace';
-        ctx.fillText(`×${item.count}`, x + 4, y + 41);
+        ctx.font = `bold ${Math.max(8, 11 * scale)}px monospace`;
+        ctx.fillText(`×${item.count}`, x + 4 * scale, y + slotSize * 0.9);
       }
       
       // Store bounds for click detection
