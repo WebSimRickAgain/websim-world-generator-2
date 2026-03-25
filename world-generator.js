@@ -248,12 +248,12 @@ export class WorldGenerator {
   addOres(materialMap) {
     const oreMap = materialMap.map(row => [...row]);
     
-    // Generate ore veins
+    // Generate ore veins - increased counts
     const numVeins = {
-      coal: 40,
-      iron: 30,
-      gold: 20,
-      diamond: 10
+      coal: 60,
+      iron: 45,
+      gold: 30,
+      diamond: 15
     };
     
     for (const [oreType, count] of Object.entries(numVeins)) {
@@ -279,20 +279,39 @@ export class WorldGenerator {
     return oreMap;
   }
   
-  // Place an ore vein
+  // Place an ore vein with organic clustering
   placeOreVein(map, startX, startY, oreType) {
-    const veinSize = oreType === 'diamond' ? 4 : oreType === 'gold' ? 6 : 8;
+    // Much larger vein sizes
+    const veinSize = oreType === 'diamond' ? 20 : oreType === 'gold' ? 30 : 40;
+    const spreadRadius = oreType === 'diamond' ? 8 : oreType === 'gold' ? 10 : 12;
+    
+    // Use a random walk to create organic vein shapes
+    let x = startX;
+    let y = startY;
     
     for (let i = 0; i < veinSize; i++) {
-      const x = startX + Math.floor((Math.random() - 0.5) * 6);
-      const y = startY + Math.floor((Math.random() - 0.5) * 6);
+      // Place a small cluster at current position
+      const clusterSize = 2 + Math.floor(Math.random() * 3);
       
-      if (x >= 0 && x < this.width && y >= 0 && y < this.height) {
-        const material = map[y][x];
-        if (material === 'stone' || material === 'deepstone') {
-          map[y][x] = oreType;
+      for (let j = 0; j < clusterSize; j++) {
+        const cx = x + Math.floor((Math.random() - 0.5) * 4);
+        const cy = y + Math.floor((Math.random() - 0.5) * 4);
+        
+        if (cx >= 0 && cx < this.width && cy >= 0 && cy < this.height) {
+          const material = map[cy][cx];
+          if (material === 'stone' || material === 'deepstone') {
+            map[cy][cx] = oreType;
+          }
         }
       }
+      
+      // Random walk to next position
+      x += Math.floor((Math.random() - 0.5) * 6);
+      y += Math.floor((Math.random() - 0.5) * 6);
+      
+      // Keep within spread radius
+      x = Math.max(startX - spreadRadius, Math.min(startX + spreadRadius, x));
+      y = Math.max(startY - spreadRadius, Math.min(startY + spreadRadius, y));
     }
   }
 }
