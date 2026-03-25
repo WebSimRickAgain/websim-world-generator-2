@@ -84,7 +84,30 @@ export class WorldGenerator {
       heights.push({ y: surfaceY, biome, waterLevel });
     }
     
-    return heights;
+    // Smooth the surface heights to remove hard edges
+    const smoothed = [];
+    const smoothWindow = 5;
+    
+    for (let x = 0; x < this.width; x++) {
+      let sum = 0;
+      let count = 0;
+      
+      for (let dx = -smoothWindow; dx <= smoothWindow; dx++) {
+        const nx = x + dx;
+        if (nx >= 0 && nx < this.width) {
+          sum += heights[nx].y;
+          count++;
+        }
+      }
+      
+      smoothed.push({
+        y: Math.floor(sum / count),
+        biome: heights[x].biome,
+        waterLevel: heights[x].waterLevel
+      });
+    }
+    
+    return smoothed;
   }
   
   // Generate base solid/air map with water
@@ -189,6 +212,10 @@ export class WorldGenerator {
         const { y: surfaceY, biome, waterLevel } = surfaceHeights[x];
         const depth = y - surfaceY;
         
+        // Add noise-based variation to depth boundaries
+        const depthVariation = this.detailNoise(x * 0.05, y * 0.05) * 5;
+        const variedDepth = depth + depthVariation;
+        
         let material = 'air';
         
         if (!solidMap[y][x]) {
@@ -199,8 +226,8 @@ export class WorldGenerator {
             material = 'air';
           }
         } else {
-          // Underground material
-          if (depth < 4) {
+          // Underground material with varied transitions
+          if (variedDepth < 4) {
             // Surface layer
             if (biome === 'ocean') {
               material = 'sand';
@@ -211,7 +238,7 @@ export class WorldGenerator {
             } else {
               material = 'grass';
             }
-          } else if (depth < 10) {
+          } else if (variedDepth < 10) {
             // Sub-surface
             if (biome === 'desert' || biome === 'ocean') {
               material = 'sand';
@@ -220,7 +247,7 @@ export class WorldGenerator {
             } else {
               material = 'dirt';
             }
-          } else if (depth < stoneDepth) {
+          } else if (variedDepth < stoneDepth) {
             // Underground biome layer
             if (biome === 'desert') {
               material = Math.random() < 0.3 ? 'sand' : 'stone';
@@ -229,7 +256,7 @@ export class WorldGenerator {
             } else {
               material = 'stone';
             }
-          } else if (depth < deepStoneDepth) {
+          } else if (variedDepth < deepStoneDepth) {
             material = 'stone';
           } else {
             material = 'deepstone';
