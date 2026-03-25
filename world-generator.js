@@ -75,8 +75,8 @@ export class WorldGenerator {
         let maxValue = 0;
         
         for (let i = 0; i < 3; i++) {
-          const sampleX = (x / this.width) * frequency * 8;
-          const sampleY = (y / this.height) * frequency * 8;
+          const sampleX = (x / this.width) * frequency * 10;
+          const sampleY = (y / this.height) * frequency * 10;
           
           caveValue += this.caveNoise(sampleX, sampleY) * amplitude;
           maxValue += amplitude;
@@ -87,10 +87,10 @@ export class WorldGenerator {
         
         caveValue = (caveValue / maxValue + 1) / 2;
         
-        // Create caves based on threshold
-        // Deeper = more caves
+        // Create caves based on threshold - tighter threshold = fewer caves
+        // Deeper = slightly more caves
         const depthFactor = Math.max(0, (y - this.height * 0.3) / (this.height * 0.7));
-        const caveThreshold = 0.45 + depthFactor * 0.1;
+        const caveThreshold = 0.35 + depthFactor * 0.05;
         
         if (caveValue < caveThreshold) {
           caveLayer[y][x] = 0; // Air
@@ -172,16 +172,32 @@ export class WorldGenerator {
         const material = materialMap[y][x];
         
         if (material === 'stone' || material === 'deepstone') {
-          // Different ores at different depths
-          const oreValue = (this.oreNoise(x * 0.2, y * 0.2) + 1) / 2;
+          // Multiple octaves for natural ore distribution
+          let oreValue = 0;
+          let amplitude = 1;
+          let frequency = 1;
+          let maxValue = 0;
+          
+          for (let i = 0; i < 3; i++) {
+            oreValue += this.oreNoise(x * frequency * 0.8, y * frequency * 0.8) * amplitude;
+            maxValue += amplitude;
+            amplitude *= 0.6;
+            frequency *= 2.3;
+          }
+          
+          oreValue = (oreValue / maxValue + 1) / 2;
+          
+          // Add detail noise for vein-like patterns
+          const detailValue = (this.detailNoise(x * 1.5, y * 1.5) + 1) / 2;
+          oreValue = oreValue * 0.7 + detailValue * 0.3;
           
           if (material === 'deepstone') {
-            if (oreValue > 0.85) oreMap[y][x] = 'diamond';
-            else if (oreValue > 0.75) oreMap[y][x] = 'gold';
+            if (oreValue > 0.88) oreMap[y][x] = 'diamond';
+            else if (oreValue > 0.79) oreMap[y][x] = 'gold';
           } else {
-            if (oreValue > 0.9) oreMap[y][x] = 'gold';
-            else if (oreValue > 0.8) oreMap[y][x] = 'iron';
-            else if (oreValue > 0.7) oreMap[y][x] = 'coal';
+            if (oreValue > 0.92) oreMap[y][x] = 'gold';
+            else if (oreValue > 0.84) oreMap[y][x] = 'iron';
+            else if (oreValue > 0.76) oreMap[y][x] = 'coal';
           }
         }
       }
