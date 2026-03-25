@@ -104,7 +104,7 @@ export class WorldGenerator {
     
     // Smooth the surface heights to remove hard edges
     const smoothed = [];
-    const smoothWindow = 8; // Larger smooth window for gentler slopes
+    const smoothWindow = 15; // Larger smooth window for gentler slopes
     
     for (let x = 0; x < this.width; x++) {
       let sum = 0;
@@ -187,15 +187,21 @@ export class WorldGenerator {
     const radiusBase = 2 + Math.random() * 3;
     
     for (let i = 0; i < length; i++) {
-      // Random walk
-      angle += (Math.random() - 0.5) * 0.3;
+      // Random walk with more variation
+      angle += (Math.random() - 0.5) * 0.5;
       
-      const radius = radiusBase + Math.sin(i * 0.1) * 1.5;
+      // More organic radius variation
+      const radiusNoise = this.detailNoise(x * 0.1, y * 0.1);
+      const radius = radiusBase + Math.sin(i * 0.1) * 1.5 + radiusNoise * 2;
       
-      // Carve circle at this position
-      for (let dy = -radius; dy <= radius; dy++) {
-        for (let dx = -radius; dx <= radius; dx++) {
-          if (dx * dx + dy * dy <= radius * radius) {
+      // Carve circle at this position with noise-based edges
+      for (let dy = -radius - 2; dy <= radius + 2; dy++) {
+        for (let dx = -radius - 2; dx <= radius + 2; dx++) {
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const edgeNoise = this.detailNoise((x + dx) * 0.2, (y + dy) * 0.2);
+          const effectiveRadius = radius + edgeNoise * 1.5;
+          
+          if (dist <= effectiveRadius) {
             const nx = Math.floor(x + dx);
             const ny = Math.floor(y + dy);
             
@@ -231,7 +237,7 @@ export class WorldGenerator {
         const depth = y - surfaceY;
         
         // Add noise-based variation to depth boundaries
-        const depthVariation = this.detailNoise(x * 0.05, y * 0.05) * 5;
+        const depthVariation = this.detailNoise(x * 0.03, y * 0.03) * 20;
         const variedDepth = depth + depthVariation;
         
         let material = 'air';
@@ -245,8 +251,10 @@ export class WorldGenerator {
           }
         } else {
           // Underground material with varied transitions
-          if (variedDepth < 4) {
-            // Surface layer
+          const surfaceNoise = this.detailNoise(x * 0.1, y * 0.1);
+          
+          if (variedDepth < 3 + surfaceNoise * 3) {
+            // Surface layer with noise
             if (biome === 'ocean') {
               material = 'sand';
             } else if (biome === 'desert') {
@@ -256,25 +264,25 @@ export class WorldGenerator {
             } else {
               material = 'grass';
             }
-          } else if (variedDepth < 10) {
-            // Sub-surface
+          } else if (variedDepth < 8 + surfaceNoise * 5) {
+            // Sub-surface with gradual transition
             if (biome === 'desert' || biome === 'ocean') {
               material = 'sand';
             } else if (biome === 'snow') {
-              material = 'snow';
+              material = surfaceNoise > 0 ? 'snow' : 'dirt';
             } else {
               material = 'dirt';
             }
-          } else if (variedDepth < stoneDepth) {
-            // Underground biome layer
+          } else if (variedDepth < stoneDepth + surfaceNoise * 15) {
+            // Underground biome layer with more variation
             if (biome === 'desert') {
-              material = Math.random() < 0.3 ? 'sand' : 'stone';
+              material = surfaceNoise > 0.2 ? 'sand' : 'stone';
             } else if (biome === 'snow') {
-              material = Math.random() < 0.2 ? 'snow' : 'stone';
+              material = surfaceNoise > 0.3 ? 'snow' : 'stone';
             } else {
-              material = 'stone';
+              material = surfaceNoise > 0.6 ? 'dirt' : 'stone';
             }
-          } else if (variedDepth < deepStoneDepth) {
+          } else if (variedDepth < deepStoneDepth + surfaceNoise * 20) {
             material = 'stone';
           } else {
             material = 'deepstone';
