@@ -332,17 +332,21 @@ class WorldManager {
             }
           }
           
-          // Check if there's ground below
+          // Check if there's ground below (within 20 pixels)
           if (canPlace) {
             let hasGround = false;
-            for (let cx = 0; cx < 8; cx++) {
-              if (ry + 8 < this.worldHeight) {
-                const below = materialMap[ry + 8][rx + cx];
+            for (let checkDepth = 8; checkDepth < 28; checkDepth++) {
+              if (ry + checkDepth >= this.worldHeight) break;
+              
+              for (let cx = 0; cx < 8; cx++) {
+                const below = materialMap[ry + checkDepth][rx + cx];
                 if (below !== 'air' && below !== 'water') {
                   hasGround = true;
                   break;
                 }
               }
+              
+              if (hasGround) break;
             }
             
             if (hasGround) {
