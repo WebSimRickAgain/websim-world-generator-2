@@ -45,6 +45,8 @@ export class WorldGenerator {
   generateSurfaceHeights() {
     const heights = [];
     const waterLevel = Math.floor(this.height * 0.35);
+    const oceanWidth = Math.floor(this.width * 0.15);
+    const centerX = this.width / 2;
     
     for (let x = 0; x < this.width; x++) {
       const biome = this.getBiomeAtX(x);
@@ -66,19 +68,35 @@ export class WorldGenerator {
       
       value = (value / maxValue + 1) / 2;
       
+      // Calculate distance-based elevation multiplier (island effect)
+      let elevationMultiplier = 1.0;
+      const distFromCenter = Math.abs(x - centerX);
+      const maxDistFromCenter = this.width / 2;
+      
+      // Start tapering when approaching ocean zones
+      const taperStart = maxDistFromCenter - oceanWidth - 120; // Start taper 120px before ocean
+      if (distFromCenter > taperStart) {
+        const taperProgress = (distFromCenter - taperStart) / (maxDistFromCenter - taperStart);
+        // Smooth cubic falloff for natural island slope
+        elevationMultiplier = 1.0 - (taperProgress * taperProgress * taperProgress);
+      }
+      
       let surfaceY;
       if (biome === 'ocean') {
         // Ocean floor below water
         surfaceY = waterLevel + Math.floor(value * 30) + 20;
       } else if (biome === 'desert') {
-        // Flatter desert terrain
-        surfaceY = waterLevel - Math.floor(value * 15) - 5;
+        // Flatter desert terrain with island slope
+        const baseHeight = value * 15 + 5;
+        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
       } else if (biome === 'snow') {
-        // Higher mountains
-        surfaceY = waterLevel - Math.floor(value * 40) - 20;
+        // Higher mountains with island slope
+        const baseHeight = value * 40 + 20;
+        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
       } else {
-        // Forest - rolling hills
-        surfaceY = waterLevel - Math.floor(value * 25) - 10;
+        // Forest - rolling hills with island slope
+        const baseHeight = value * 25 + 10;
+        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
       }
       
       heights.push({ y: surfaceY, biome, waterLevel });
@@ -86,7 +104,7 @@ export class WorldGenerator {
     
     // Smooth the surface heights to remove hard edges
     const smoothed = [];
-    const smoothWindow = 5;
+    const smoothWindow = 8; // Larger smooth window for gentler slopes
     
     for (let x = 0; x < this.width; x++) {
       let sum = 0;
@@ -105,37 +123,6 @@ export class WorldGenerator {
         biome: heights[x].biome,
         waterLevel: heights[x].waterLevel
       });
-    }
-    
-    // Create gentle slopes at ocean transitions
-    const oceanWidth = Math.floor(this.width * 0.15);
-    const transitionWidth = 80; // Distance over which to blend
-    
-    // Left ocean transition
-    for (let x = oceanWidth; x < oceanWidth + transitionWidth; x++) {
-      if (x >= this.width) break;
-      
-      const oceanHeight = smoothed[oceanWidth - 1].y;
-      const landHeight = smoothed[oceanWidth + transitionWidth - 1].y;
-      const progress = (x - oceanWidth) / transitionWidth;
-      
-      // Smooth interpolation
-      const blendedHeight = oceanHeight + (landHeight - oceanHeight) * progress * progress;
-      smoothed[x].y = Math.floor(blendedHeight);
-    }
-    
-    // Right ocean transition
-    const rightOceanStart = this.width - oceanWidth;
-    for (let x = rightOceanStart - transitionWidth; x < rightOceanStart; x++) {
-      if (x < 0) continue;
-      
-      const landHeight = smoothed[rightOceanStart - transitionWidth].y;
-      const oceanHeight = smoothed[rightOceanStart].y;
-      const progress = (x - (rightOceanStart - transitionWidth)) / transitionWidth;
-      
-      // Smooth interpolation
-      const blendedHeight = landHeight + (oceanHeight - landHeight) * progress * progress;
-      smoothed[x].y = Math.floor(blendedHeight);
     }
     
     return smoothed;
