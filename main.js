@@ -56,40 +56,36 @@ class WorldManager {
     const seed = Math.random();
     const generator = new WorldGenerator(this.worldWidth, this.worldHeight, seed);
     
-    // Layer 1: Surface heights
-    this.statusEl.textContent = 'Pass 1: Surface terrain...';
+    // Layer 1: Surface terrain with biomes
+    this.statusEl.textContent = 'Pass 1: Terrain & biomes...';
     const surfaceHeights = generator.generateSurfaceHeights();
     await this.renderSurfaceHeights(surfaceHeights);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 2: Base solid/air
-    this.statusEl.textContent = 'Pass 2: Base terrain...';
+    // Layer 2: Base solid/air with water
+    this.statusEl.textContent = 'Pass 2: Base layers...';
     const baseLayer = generator.generateBaseLayer(surfaceHeights);
-    await this.renderBaseLayer(baseLayer);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await this.renderBaseLayer(baseLayer, surfaceHeights);
+    await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 3: Cave systems
+    // Layer 3: Cave systems (worm tunnels)
     this.statusEl.textContent = 'Pass 3: Carving caves...';
-    const caveLayer = generator.generateCaves(baseLayer);
-    await this.renderBaseLayer(caveLayer);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    const caveLayer = generator.generateCaves(baseLayer, surfaceHeights);
+    await this.renderBaseLayer(caveLayer, surfaceHeights);
+    await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 4: Biome data
-    this.statusEl.textContent = 'Pass 4: Biome distribution...';
-    const biomeData = generator.generateBiomeMap(surfaceHeights);
-    
-    // Layer 5: Materials
-    this.statusEl.textContent = 'Pass 5: Material layers...';
-    let materialMap = generator.generateMaterialMap(caveLayer, surfaceHeights, biomeData);
+    // Layer 4: Materials
+    this.statusEl.textContent = 'Pass 4: Material layers...';
+    let materialMap = generator.generateMaterialMap(caveLayer, surfaceHeights);
     await this.renderMaterials(materialMap);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 6: Ores
-    this.statusEl.textContent = 'Pass 6: Ore deposits...';
+    // Layer 5: Ores
+    this.statusEl.textContent = 'Pass 5: Ore veins...';
     materialMap = generator.addOres(materialMap);
     this.materialMap = materialMap;
     await this.renderMaterials(materialMap);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise(resolve => setTimeout(resolve, 150));
     
     // Count materials
     this.materialCounts = {};
@@ -103,11 +99,13 @@ class WorldManager {
   
   async renderSurfaceHeights(heights) {
     for (let x = 0; x < this.worldWidth; x++) {
-      const surfaceY = heights[x];
+      const { y: surfaceY, waterLevel } = heights[x];
       
       for (let y = 0; y < this.worldHeight; y++) {
-        if (y < surfaceY) {
+        if (y < waterLevel) {
           this.renderer.setPixel(x, y, 135, 206, 235); // Sky
+        } else if (y < surfaceY) {
+          this.renderer.setPixel(x, y, 65, 105, 225); // Water
         } else {
           this.renderer.setPixel(x, y, 100, 100, 100); // Ground
         }
@@ -121,13 +119,17 @@ class WorldManager {
     this.renderer.render();
   }
   
-  async renderBaseLayer(layer) {
+  async renderBaseLayer(layer, surfaceHeights) {
     for (let y = 0; y < this.worldHeight; y++) {
       for (let x = 0; x < this.worldWidth; x++) {
+        const { waterLevel } = surfaceHeights[x];
+        
         if (layer[y][x]) {
           this.renderer.setPixel(x, y, 100, 100, 100);
+        } else if (y >= waterLevel) {
+          this.renderer.setPixel(x, y, 65, 105, 225); // Water
         } else {
-          this.renderer.setPixel(x, y, 135, 206, 235);
+          this.renderer.setPixel(x, y, 135, 206, 235); // Sky
         }
       }
       

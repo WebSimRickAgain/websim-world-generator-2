@@ -1,6 +1,7 @@
 // Material/Tile definitions
 export const MATERIALS = {
   air: { name: 'Air', color: [135, 206, 235], solid: false, id: 'air' },
+  water: { name: 'Water', color: [65, 105, 225], solid: false, id: 'water' },
   grass: { name: 'Grass', color: [34, 139, 34], solid: true, id: 'grass' },
   dirt: { name: 'Dirt', color: [139, 90, 43], solid: true, id: 'dirt' },
   stone: { name: 'Stone', color: [128, 128, 128], solid: true, id: 'stone' },
@@ -13,16 +14,15 @@ export const MATERIALS = {
   diamond: { name: 'Diamond', color: [0, 191, 255], solid: true, id: 'diamond' }
 };
 
-// Biome requirements (for validation)
+// Biome requirements (for validation) - adjusted for structured generation
 export const BIOME_REQUIREMENTS = {
-  grass: { minRequired: 3500 },
-  sand: { minRequired: 1800 },
-  snow: { minRequired: 1400 },
-  dirt: { minRequired: 2800 },
-  stone: { minRequired: 7000 },
-  coal: { minRequired: 700 },
-  iron: { minRequired: 500 },
-  gold: { minRequired: 350 }
+  grass: { minRequired: 500 },
+  sand: { minRequired: 500 },
+  snow: { minRequired: 200 },
+  stone: { minRequired: 5000 },
+  coal: { minRequired: 30 },
+  iron: { minRequired: 20 },
+  gold: { minRequired: 10 }
 };
 
 export function getMaterial(materialId) {

@@ -8,17 +8,47 @@ export class WorldGenerator {
     
     // Create multiple noise functions for different purposes
     this.surfaceNoise = createNoise2D(() => this.seed);
-    this.caveNoise = createNoise2D(() => this.seed * 2);
-    this.biomeNoise = createNoise2D(() => this.seed * 3);
-    this.detailNoise = createNoise2D(() => this.seed * 4);
-    this.oreNoise = createNoise2D(() => this.seed * 5);
+    this.caveNoise1 = createNoise2D(() => this.seed * 2);
+    this.caveNoise2 = createNoise2D(() => this.seed * 3);
+    this.biomeNoise = createNoise2D(() => this.seed * 4);
+    this.detailNoise = createNoise2D(() => this.seed * 5);
+    this.oreNoise = createNoise2D(() => this.seed * 6);
   }
   
-  // Generate surface height profile
+  // Define biome regions (Terraria-style layout)
+  getBiomeAtX(x) {
+    const oceanWidth = Math.floor(this.width * 0.15); // 15% each side for ocean
+    const innerWidth = this.width - (oceanWidth * 2);
+    
+    if (x < oceanWidth) {
+      return 'ocean';
+    } else if (x >= this.width - oceanWidth) {
+      return 'ocean';
+    } else {
+      // Middle section divided into biomes
+      const localX = x - oceanWidth;
+      const section = localX / innerWidth;
+      
+      if (section < 0.25) {
+        return 'forest';
+      } else if (section < 0.5) {
+        return 'desert';
+      } else if (section < 0.75) {
+        return 'forest';
+      } else {
+        return 'snow';
+      }
+    }
+  }
+  
+  // Generate surface height profile with biome-specific heights
   generateSurfaceHeights() {
     const heights = [];
+    const waterLevel = Math.floor(this.height * 0.35);
     
     for (let x = 0; x < this.width; x++) {
+      const biome = this.getBiomeAtX(x);
+      
       let value = 0;
       let amplitude = 1;
       let frequency = 1;
@@ -26,7 +56,7 @@ export class WorldGenerator {
       
       // Multiple octaves for varied terrain
       for (let i = 0; i < 4; i++) {
-        const sample = (x / this.width) * frequency * 3;
+        const sample = (x / this.width) * frequency * 2;
         value += this.surfaceNoise(sample, 0) * amplitude;
         maxValue += amplitude;
         
@@ -34,23 +64,39 @@ export class WorldGenerator {
         frequency *= 2;
       }
       
-      // Normalize and map to height range (around middle of world)
       value = (value / maxValue + 1) / 2;
-      const surfaceY = Math.floor(this.height * 0.3 + value * this.height * 0.2);
-      heights.push(surfaceY);
+      
+      let surfaceY;
+      if (biome === 'ocean') {
+        // Ocean floor below water
+        surfaceY = waterLevel + Math.floor(value * 30) + 20;
+      } else if (biome === 'desert') {
+        // Flatter desert terrain
+        surfaceY = waterLevel - Math.floor(value * 15) - 5;
+      } else if (biome === 'snow') {
+        // Higher mountains
+        surfaceY = waterLevel - Math.floor(value * 40) - 20;
+      } else {
+        // Forest - rolling hills
+        surfaceY = waterLevel - Math.floor(value * 25) - 10;
+      }
+      
+      heights.push({ y: surfaceY, biome, waterLevel });
     }
     
     return heights;
   }
   
-  // Generate base solid/air map
+  // Generate base solid/air map with water
   generateBaseLayer(surfaceHeights) {
     const layer = [];
     
     for (let y = 0; y < this.height; y++) {
       const row = [];
       for (let x = 0; x < this.width; x++) {
-        const surfaceY = surfaceHeights[x];
+        const { y: surfaceY, waterLevel } = surfaceHeights[x];
+        
+        // Water in ocean areas above surface
         const isSolid = y >= surfaceY;
         row.push(isSolid ? 1 : 0);
       }
@@ -60,40 +106,30 @@ export class WorldGenerator {
     return layer;
   }
   
-  // Generate cave systems
-  generateCaves(baseLayer) {
+  // Generate cave systems using worm-like tunnels
+  generateCaves(baseLayer, surfaceHeights) {
     const caveLayer = baseLayer.map(row => [...row]);
     
-    for (let y = 0; y < this.height; y++) {
+    // Generate cave worms
+    const numWorms = Math.floor(this.width / 100); // ~20 worms for 2000 width
+    
+    for (let w = 0; w < numWorms; w++) {
+      const startX = Math.floor(Math.random() * this.width);
+      const startY = Math.floor(this.height * 0.4 + Math.random() * this.height * 0.3);
+      
+      this.carveCaveWorm(caveLayer, startX, startY, surfaceHeights);
+    }
+    
+    // Add some small cave pockets using noise
+    for (let y = Math.floor(this.height * 0.4); y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
-        if (!baseLayer[y][x]) continue; // Skip air
+        if (!caveLayer[y][x]) continue;
         
-        // Cave generation with multiple octaves
-        let caveValue = 0;
-        let amplitude = 1;
-        let frequency = 1;
-        let maxValue = 0;
+        const v1 = this.caveNoise1(x * 0.02, y * 0.02);
+        const v2 = this.caveNoise2(x * 0.03, y * 0.03);
         
-        for (let i = 0; i < 3; i++) {
-          const sampleX = (x / this.width) * frequency * 10;
-          const sampleY = (y / this.height) * frequency * 10;
-          
-          caveValue += this.caveNoise(sampleX, sampleY) * amplitude;
-          maxValue += amplitude;
-          
-          amplitude *= 0.5;
-          frequency *= 2;
-        }
-        
-        caveValue = (caveValue / maxValue + 1) / 2;
-        
-        // Create caves based on threshold - tighter threshold = fewer caves
-        // Deeper = slightly more caves
-        const depthFactor = Math.max(0, (y - this.height * 0.3) / (this.height * 0.7));
-        const caveThreshold = 0.35 + depthFactor * 0.05;
-        
-        if (caveValue < caveThreshold) {
-          caveLayer[y][x] = 0; // Air
+        if (v1 > 0.6 && v2 > 0.65) {
+          caveLayer[y][x] = 0;
         }
       }
     }
@@ -101,54 +137,99 @@ export class WorldGenerator {
     return caveLayer;
   }
   
-  // Generate biome map based on surface position
-  generateBiomeMap(surfaceHeights) {
-    const biomes = [];
+  // Carve a worm-like cave tunnel
+  carveCaveWorm(layer, startX, startY, surfaceHeights) {
+    let x = startX;
+    let y = startY;
+    let angle = Math.random() * Math.PI * 2;
+    const length = 200 + Math.random() * 300;
+    const radiusBase = 2 + Math.random() * 3;
     
-    for (let x = 0; x < this.width; x++) {
-      // Sample biome noise for variation
-      const biomeValue = (this.biomeNoise(x / this.width * 2, 0) + 1) / 2;
-      const tempValue = (this.biomeNoise(x / this.width * 1.5, 100) + 1) / 2;
+    for (let i = 0; i < length; i++) {
+      // Random walk
+      angle += (Math.random() - 0.5) * 0.3;
       
-      biomes.push({
-        moisture: biomeValue,
-        temperature: tempValue
-      });
+      const radius = radiusBase + Math.sin(i * 0.1) * 1.5;
+      
+      // Carve circle at this position
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy <= radius * radius) {
+            const nx = Math.floor(x + dx);
+            const ny = Math.floor(y + dy);
+            
+            if (nx >= 0 && nx < this.width && ny >= 0 && ny < this.height) {
+              // Don't carve too close to surface
+              const surfaceY = surfaceHeights[nx].y;
+              if (ny > surfaceY + 15) {
+                layer[ny][nx] = 0;
+              }
+            }
+          }
+        }
+      }
+      
+      x += Math.cos(angle) * 2;
+      y += Math.sin(angle) * 2;
+      
+      // Bounds check
+      if (x < 0 || x >= this.width || y < 0 || y >= this.height) break;
     }
-    
-    return biomes;
   }
   
   // Determine material type based on depth and biome
-  generateMaterialMap(solidMap, surfaceHeights, biomeData) {
+  generateMaterialMap(solidMap, surfaceHeights) {
     const materials = [];
+    const stoneDepth = 80;
+    const deepStoneDepth = 300;
     
     for (let y = 0; y < this.height; y++) {
       const row = [];
       for (let x = 0; x < this.width; x++) {
-        const surfaceY = surfaceHeights[x];
+        const { y: surfaceY, biome, waterLevel } = surfaceHeights[x];
         const depth = y - surfaceY;
-        const biome = biomeData[x];
         
         let material = 'air';
         
-        if (solidMap[y][x]) {
-          if (depth < 0) {
+        if (!solidMap[y][x]) {
+          // Air or water
+          if (biome === 'ocean' && y >= waterLevel && y < surfaceY) {
+            material = 'water';
+          } else {
             material = 'air';
-          } else if (depth < 3) {
-            // Surface layer - depends on biome
-            if (biome.temperature > 0.7 && biome.moisture < 0.3) {
+          }
+        } else {
+          // Underground material
+          if (depth < 4) {
+            // Surface layer
+            if (biome === 'ocean') {
               material = 'sand';
-            } else if (biome.temperature < 0.3) {
+            } else if (biome === 'desert') {
+              material = 'sand';
+            } else if (biome === 'snow') {
               material = 'snow';
-            } else if (biome.moisture > 0.5) {
+            } else {
               material = 'grass';
+            }
+          } else if (depth < 10) {
+            // Sub-surface
+            if (biome === 'desert' || biome === 'ocean') {
+              material = 'sand';
+            } else if (biome === 'snow') {
+              material = 'snow';
             } else {
               material = 'dirt';
             }
-          } else if (depth < 8) {
-            material = 'dirt';
-          } else if (depth < 50) {
+          } else if (depth < stoneDepth) {
+            // Underground biome layer
+            if (biome === 'desert') {
+              material = Math.random() < 0.3 ? 'sand' : 'stone';
+            } else if (biome === 'snow') {
+              material = Math.random() < 0.2 ? 'snow' : 'stone';
+            } else {
+              material = 'stone';
+            }
+          } else if (depth < deepStoneDepth) {
             material = 'stone';
           } else {
             material = 'deepstone';
@@ -163,46 +244,55 @@ export class WorldGenerator {
     return materials;
   }
   
-  // Add ore deposits
+  // Add ore deposits in veins
   addOres(materialMap) {
     const oreMap = materialMap.map(row => [...row]);
     
-    for (let y = 0; y < this.height; y++) {
-      for (let x = 0; x < this.width; x++) {
-        const material = materialMap[y][x];
+    // Generate ore veins
+    const numVeins = {
+      coal: 40,
+      iron: 30,
+      gold: 20,
+      diamond: 10
+    };
+    
+    for (const [oreType, count] of Object.entries(numVeins)) {
+      for (let i = 0; i < count; i++) {
+        const x = Math.floor(Math.random() * this.width);
+        let y;
         
-        if (material === 'stone' || material === 'deepstone') {
-          // Multiple octaves for natural ore distribution
-          let oreValue = 0;
-          let amplitude = 1;
-          let frequency = 1;
-          let maxValue = 0;
-          
-          for (let i = 0; i < 3; i++) {
-            oreValue += this.oreNoise(x * frequency * 0.8, y * frequency * 0.8) * amplitude;
-            maxValue += amplitude;
-            amplitude *= 0.6;
-            frequency *= 2.3;
-          }
-          
-          oreValue = (oreValue / maxValue + 1) / 2;
-          
-          // Add detail noise for vein-like patterns
-          const detailValue = (this.detailNoise(x * 1.5, y * 1.5) + 1) / 2;
-          oreValue = oreValue * 0.7 + detailValue * 0.3;
-          
-          if (material === 'deepstone') {
-            if (oreValue > 0.88) oreMap[y][x] = 'diamond';
-            else if (oreValue > 0.79) oreMap[y][x] = 'gold';
-          } else {
-            if (oreValue > 0.92) oreMap[y][x] = 'gold';
-            else if (oreValue > 0.84) oreMap[y][x] = 'iron';
-            else if (oreValue > 0.76) oreMap[y][x] = 'coal';
-          }
+        // Depth restrictions for ores
+        if (oreType === 'coal') {
+          y = Math.floor(this.height * 0.4 + Math.random() * this.height * 0.3);
+        } else if (oreType === 'iron') {
+          y = Math.floor(this.height * 0.5 + Math.random() * this.height * 0.3);
+        } else if (oreType === 'gold') {
+          y = Math.floor(this.height * 0.6 + Math.random() * this.height * 0.25);
+        } else {
+          y = Math.floor(this.height * 0.75 + Math.random() * this.height * 0.2);
         }
+        
+        this.placeOreVein(oreMap, x, y, oreType);
       }
     }
     
     return oreMap;
+  }
+  
+  // Place an ore vein
+  placeOreVein(map, startX, startY, oreType) {
+    const veinSize = oreType === 'diamond' ? 4 : oreType === 'gold' ? 6 : 8;
+    
+    for (let i = 0; i < veinSize; i++) {
+      const x = startX + Math.floor((Math.random() - 0.5) * 6);
+      const y = startY + Math.floor((Math.random() - 0.5) * 6);
+      
+      if (x >= 0 && x < this.width && y >= 0 && y < this.height) {
+        const material = map[y][x];
+        if (material === 'stone' || material === 'deepstone') {
+          map[y][x] = oreType;
+        }
+      }
+    }
   }
 }
