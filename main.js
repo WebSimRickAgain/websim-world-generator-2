@@ -1,6 +1,7 @@
 import { WorldGenerator } from './world-generator.js';
 import { Renderer } from './renderer.js';
 import { getMaterial, validateWorld, BIOME_REQUIREMENTS } from './biome-system.js';
+import { Player } from './player.js';
 
 class WorldManager {
   constructor() {
@@ -13,13 +14,95 @@ class WorldManager {
     
     this.renderer = new Renderer(this.canvas, this.worldWidth, this.worldHeight);
     
+    this.gameMode = false;
+    this.player = null;
+    this.camera = { x: 0, y: 0 };
+    
     this.setupControls();
     this.generateWorld();
   }
   
   setupControls() {
     document.getElementById('regenerate').addEventListener('click', () => {
+      this.stopGame();
       this.generateWorld();
+    });
+    
+    document.getElementById('accept').addEventListener('click', () => {
+      this.startGame();
+    });
+    
+    // Keyboard controls
+    this.keys = {};
+    window.addEventListener('keydown', (e) => {
+      if (!this.gameMode) return;
+      
+      if (e.key === 'w' || e.key === 'W' || e.key === ' ') {
+        this.player.keys.jump = true;
+        e.preventDefault();
+      }
+      if (e.key === 'a' || e.key === 'A') {
+        this.player.keys.left = true;
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        this.player.keys.right = true;
+      }
+    });
+    
+    window.addEventListener('keyup', (e) => {
+      if (!this.gameMode) return;
+      
+      if (e.key === 'w' || e.key === 'W' || e.key === ' ') {
+        this.player.keys.jump = false;
+      }
+      if (e.key === 'a' || e.key === 'A') {
+        this.player.keys.left = false;
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        this.player.keys.right = false;
+      }
+    });
+  }
+  
+  async setupMobileControls() {
+    // Import nipple.js for mobile joystick
+    const nipplejs = await import('https://esm.sh/nipplejs@0.10.1');
+    
+    const mobileControls = document.getElementById('mobile-controls');
+    mobileControls.style.display = 'block';
+    
+    const joystick = nipplejs.create({
+      zone: mobileControls,
+      mode: 'static',
+      position: { left: '50%', top: '50%' },
+      color: 'white',
+      size: 120
+    });
+    
+    joystick.on('move', (evt, data) => {
+      const angle = data.angle.degree;
+      const force = Math.min(data.force, 2) / 2;
+      
+      this.player.keys.left = false;
+      this.player.keys.right = false;
+      
+      if (force > 0.3) {
+        if (angle > 135 || angle < 45) {
+          this.player.keys.right = true;
+        }
+        if (angle > 45 && angle < 135) {
+          this.player.keys.jump = true;
+        }
+        if (angle > 135 && angle < 225) {
+          this.player.keys.left = true;
+        }
+      }
+    });
+    
+    joystick.on('end', () => {
+      this.player.keys.left = false;
+      this.player.keys.right = false;
+      this.player.keys.jump = false;
     });
   }
   
@@ -47,9 +130,129 @@ class WorldManager {
     
     if (!valid) {
       this.statusEl.textContent = `Failed after ${maxAttempts} attempts`;
+      document.getElementById('accept').style.display = 'none';
+    } else {
+      document.getElementById('accept').style.display = 'block';
     }
     
     this.displayMaterialCounts();
+  }
+  
+  startGame() {
+    this.gameMode = true;
+    
+    // Hide generation UI
+    document.getElementById('info').style.display = 'none';
+    document.querySelector('.legend').style.display = 'none';
+    document.getElementById('controls').style.display = 'none';
+    
+    // Switch renderer to game view
+    this.renderer.switchToGameView();
+    
+    // Find spawn point on surface
+    const spawnX = Math.floor(this.worldWidth / 2);
+    let spawnY = 0;
+    for (let y = 0; y < this.worldHeight; y++) {
+      if (this.materialMap[y][spawnX] !== 'air' && this.materialMap[y][spawnX] !== 'water') {
+        spawnY = y - 40;
+        break;
+      }
+    }
+    
+    // Create player
+    this.player = new Player(spawnX, spawnY);
+    
+    // Setup mobile controls if on mobile
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if (isMobile) {
+      this.setupMobileControls();
+    }
+    
+    // Start game loop
+    this.startGameLoop();
+  }
+  
+  stopGame() {
+    this.gameMode = false;
+    
+    if (this.gameLoopId) {
+      cancelAnimationFrame(this.gameLoopId);
+      this.gameLoopId = null;
+    }
+    
+    // Show generation UI
+    document.getElementById('info').style.display = 'block';
+    document.querySelector('.legend').style.display = 'block';
+    document.getElementById('controls').style.display = 'flex';
+    document.getElementById('accept').style.display = 'none';
+    
+    // Hide mobile controls
+    document.getElementById('mobile-controls').style.display = 'none';
+    
+    // Reset renderer
+    this.renderer.mode = 'map';
+    this.renderer.viewWidth = 240;
+    this.renderer.viewHeight = 140;
+    this.renderer.pixelSize = this.renderer.calculatePixelSize();
+    this.renderer.canvas.width = this.renderer.viewWidth * this.renderer.pixelSize;
+    this.renderer.canvas.height = this.renderer.viewHeight * this.renderer.pixelSize;
+    this.renderer.imageData = this.renderer.ctx.createImageData(this.renderer.viewWidth, this.renderer.viewHeight);
+  }
+  
+  startGameLoop() {
+    const gameLoop = () => {
+      if (!this.gameMode) return;
+      
+      // Update player
+      this.player.update(this.materialMap, this.worldWidth, this.worldHeight);
+      
+      // Update camera to follow player
+      this.camera.x = Math.floor(this.player.x - this.renderer.viewWidth / 2 + this.player.width / 2);
+      this.camera.y = Math.floor(this.player.y - this.renderer.viewHeight / 2 + this.player.height / 2);
+      
+      // Clamp camera to world bounds
+      this.camera.x = Math.max(0, Math.min(this.worldWidth - this.renderer.viewWidth, this.camera.x));
+      this.camera.y = Math.max(0, Math.min(this.worldHeight - this.renderer.viewHeight, this.camera.y));
+      
+      // Render world from camera perspective
+      this.renderGameView();
+      
+      this.gameLoopId = requestAnimationFrame(gameLoop);
+    };
+    
+    gameLoop();
+  }
+  
+  renderGameView() {
+    // Clear
+    for (let i = 0; i < this.renderer.imageData.data.length; i += 4) {
+      this.renderer.imageData.data[i] = 0;
+      this.renderer.imageData.data[i + 1] = 0;
+      this.renderer.imageData.data[i + 2] = 0;
+      this.renderer.imageData.data[i + 3] = 255;
+    }
+    
+    // Render visible world tiles
+    const startX = Math.floor(this.camera.x);
+    const startY = Math.floor(this.camera.y);
+    const endX = Math.min(this.worldWidth, startX + this.renderer.viewWidth);
+    const endY = Math.min(this.worldHeight, startY + this.renderer.viewHeight);
+    
+    for (let y = startY; y < endY; y++) {
+      for (let x = startX; x < endX; x++) {
+        const materialId = this.materialMap[y][x];
+        const material = getMaterial(materialId);
+        const screenX = x - startX;
+        const screenY = y - startY;
+        this.renderer.setPixel(screenX, screenY, ...material.color);
+      }
+    }
+    
+    // Render player
+    this.player.render(this.renderer, this.camera);
+    
+    // Display
+    this.renderer.render();
   }
   
   async generateWorldLayers() {

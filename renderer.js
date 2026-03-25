@@ -5,9 +5,22 @@ export class Renderer {
     this.worldWidth = worldWidth;
     this.worldHeight = worldHeight;
     
-    // Render at fixed map view resolution
+    // Default to map view
+    this.mode = 'map';
     this.viewWidth = 240;
     this.viewHeight = 140;
+    
+    this.pixelSize = this.calculatePixelSize();
+    this.canvas.width = this.viewWidth * this.pixelSize;
+    this.canvas.height = this.viewHeight * this.pixelSize;
+    
+    this.imageData = this.ctx.createImageData(this.viewWidth, this.viewHeight);
+  }
+  
+  switchToGameView() {
+    this.mode = 'game';
+    this.viewWidth = 320;
+    this.viewHeight = 180;
     
     this.pixelSize = this.calculatePixelSize();
     this.canvas.width = this.viewWidth * this.pixelSize;
@@ -31,9 +44,22 @@ export class Renderer {
   }
   
   setPixel(x, y, r, g, b) {
-    // Map world coordinates to view coordinates
-    const viewX = Math.floor((x / this.worldWidth) * this.viewWidth);
-    const viewY = Math.floor((y / this.worldHeight) * this.viewHeight);
+    let viewX, viewY;
+    
+    if (this.mode === 'map') {
+      // Map world coordinates to view coordinates
+      viewX = Math.floor((x / this.worldWidth) * this.viewWidth);
+      viewY = Math.floor((y / this.worldHeight) * this.viewHeight);
+    } else {
+      // In game mode, x and y are already screen coordinates
+      viewX = Math.floor(x);
+      viewY = Math.floor(y);
+    }
+    
+    // Bounds check
+    if (viewX < 0 || viewX >= this.viewWidth || viewY < 0 || viewY >= this.viewHeight) {
+      return;
+    }
     
     const index = (viewY * this.viewWidth + viewX) * 4;
     this.imageData.data[index] = r;
