@@ -147,6 +147,23 @@ class WorldManager {
         }
       }
     });
+    
+    // Touch handler for inventory button
+    this.canvas.addEventListener('touchstart', (e) => {
+      if (!this.gameMode || !this.inventoryButtonBounds) return;
+      
+      const rect = this.canvas.getBoundingClientRect();
+      const touch = e.touches[0];
+      const touchX = touch.clientX - rect.left;
+      const touchY = touch.clientY - rect.top;
+      
+      const btn = this.inventoryButtonBounds;
+      if (touchX >= btn.x && touchX <= btn.x + btn.width &&
+          touchY >= btn.y && touchY <= btn.y + btn.height) {
+        e.preventDefault();
+        this.inventoryOpen = !this.inventoryOpen;
+      }
+    });
   }
   
   handleInventorySlotClick(slotIndex) {
@@ -535,12 +552,14 @@ class WorldManager {
     
     // Icon (simple grid pattern)
     ctx.fillStyle = '#fff';
-    ctx.fillRect(margin + 10, margin + 10, 8, 8);
-    ctx.fillRect(margin + 22, margin + 10, 8, 8);
-    ctx.fillRect(margin + 10, margin + 22, 8, 8);
-    ctx.fillRect(margin + 22, margin + 22, 8, 8);
+    const iconSize = 8;
+    const iconSpacing = 4;
+    ctx.fillRect(margin + 10, margin + 10, iconSize, iconSize);
+    ctx.fillRect(margin + 10 + iconSize + iconSpacing, margin + 10, iconSize, iconSize);
+    ctx.fillRect(margin + 10, margin + 10 + iconSize + iconSpacing, iconSize, iconSize);
+    ctx.fillRect(margin + 10 + iconSize + iconSpacing, margin + 10 + iconSize + iconSpacing, iconSize, iconSize);
     
-    // Store bounds for click detection
+    // Store bounds for click detection (in canvas coordinate space)
     this.inventoryButtonBounds = { x: margin, y: margin, width: btnSize, height: btnSize };
     
     ctx.restore();
