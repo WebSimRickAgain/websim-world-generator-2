@@ -15,14 +15,14 @@ export const MATERIALS = {
 
 // Biome requirements (for validation)
 export const BIOME_REQUIREMENTS = {
-  grass: { minRequired: 100 },
-  sand: { minRequired: 50 },
-  snow: { minRequired: 40 },
-  dirt: { minRequired: 80 },
-  stone: { minRequired: 200 },
-  coal: { minRequired: 20 },
-  iron: { minRequired: 15 },
-  gold: { minRequired: 10 }
+  grass: { minRequired: 3500 },
+  sand: { minRequired: 1800 },
+  snow: { minRequired: 1400 },
+  dirt: { minRequired: 2800 },
+  stone: { minRequired: 7000 },
+  coal: { minRequired: 700 },
+  iron: { minRequired: 500 },
+  gold: { minRequired: 350 }
 };
 
 export function getMaterial(materialId) {

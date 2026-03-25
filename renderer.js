@@ -5,25 +5,37 @@ export class Renderer {
     this.worldWidth = worldWidth;
     this.worldHeight = worldHeight;
     
-    this.pixelSize = this.calculatePixelSize();
-    this.canvas.width = worldWidth * this.pixelSize;
-    this.canvas.height = worldHeight * this.pixelSize;
+    // Render at fixed map view resolution
+    this.viewWidth = 240;
+    this.viewHeight = 140;
     
-    this.imageData = this.ctx.createImageData(worldWidth, worldHeight);
+    this.pixelSize = this.calculatePixelSize();
+    this.canvas.width = this.viewWidth * this.pixelSize;
+    this.canvas.height = this.viewHeight * this.pixelSize;
+    
+    this.imageData = this.ctx.createImageData(this.viewWidth, this.viewHeight);
   }
   
   calculatePixelSize() {
+    // For map view, always render at a fixed resolution regardless of world size
+    const targetWidth = 240;
+    const targetHeight = 140;
+    
     const maxWidth = window.innerWidth * 0.9;
     const maxHeight = window.innerHeight * 0.8;
     
-    const scaleX = Math.floor(maxWidth / this.worldWidth);
-    const scaleY = Math.floor(maxHeight / this.worldHeight);
+    const scaleX = Math.floor(maxWidth / targetWidth);
+    const scaleY = Math.floor(maxHeight / targetHeight);
     
     return Math.max(1, Math.min(scaleX, scaleY, 4));
   }
   
   setPixel(x, y, r, g, b) {
-    const index = (y * this.worldWidth + x) * 4;
+    // Map world coordinates to view coordinates
+    const viewX = Math.floor((x / this.worldWidth) * this.viewWidth);
+    const viewY = Math.floor((y / this.worldHeight) * this.viewHeight);
+    
+    const index = (viewY * this.viewWidth + viewX) * 4;
     this.imageData.data[index] = r;
     this.imageData.data[index + 1] = g;
     this.imageData.data[index + 2] = b;
@@ -31,10 +43,10 @@ export class Renderer {
   }
   
   render() {
-    // Create a temporary canvas at 1:1 scale
+    // Create a temporary canvas at view resolution
     const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = this.worldWidth;
-    tempCanvas.height = this.worldHeight;
+    tempCanvas.width = this.viewWidth;
+    tempCanvas.height = this.viewHeight;
     const tempCtx = tempCanvas.getContext('2d');
     
     // Put the image data on the temp canvas
@@ -44,7 +56,7 @@ export class Renderer {
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.drawImage(
       tempCanvas,
-      0, 0, this.worldWidth, this.worldHeight,
+      0, 0, this.viewWidth, this.viewHeight,
       0, 0, this.canvas.width, this.canvas.height
     );
   }

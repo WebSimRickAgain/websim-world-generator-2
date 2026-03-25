@@ -4,8 +4,8 @@ import { getMaterial, validateWorld, BIOME_REQUIREMENTS } from './biome-system.j
 
 class WorldManager {
   constructor() {
-    this.worldWidth = 240;
-    this.worldHeight = 140;
+    this.worldWidth = 2000;
+    this.worldHeight = 600;
     
     this.canvas = document.getElementById('canvas');
     this.statusEl = document.getElementById('status');
