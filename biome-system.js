@@ -113,7 +113,111 @@ export const MATERIALS = {
     destructible: true,
     falling: false,
     isOre: true
+  },
+  fire: {
+    name: 'Fire',
+    color: [255, 100, 0],
+    solid: false,
+    id: 'fire',
+    hardness: 0,
+    destructible: false,
+    falling: false,
+    spreads: true,
+    heatsNearby: true,
+    temperature: 1000,
+    burnTime: 100 // ticks before burning out
+  },
+  lava: {
+    name: 'Lava',
+    color: [255, 50, 0],
+    solid: false,
+    id: 'lava',
+    hardness: 0,
+    destructible: false,
+    falling: true,
+    flowSpeed: 1,
+    temperature: 1200,
+    heatsNearby: true
+  },
+  moltenIron: {
+    name: 'Molten Iron',
+    color: [255, 140, 60],
+    solid: false,
+    id: 'moltenIron',
+    hardness: 0,
+    destructible: false,
+    falling: true,
+    flowSpeed: 1,
+    temperature: 1500,
+    coolsTo: 'ironIngot'
+  },
+  moltenGold: {
+    name: 'Molten Gold',
+    color: [255, 200, 0],
+    solid: false,
+    id: 'moltenGold',
+    hardness: 0,
+    destructible: false,
+    falling: true,
+    flowSpeed: 1,
+    temperature: 1000,
+    coolsTo: 'goldIngot'
+  },
+  ironIngot: {
+    name: 'Iron Ingot',
+    color: [220, 220, 220],
+    solid: true,
+    id: 'ironIngot',
+    hardness: 5,
+    destructible: true,
+    falling: true
+  },
+  goldIngot: {
+    name: 'Gold Ingot',
+    color: [255, 230, 50],
+    solid: true,
+    id: 'goldIngot',
+    hardness: 3,
+    destructible: true,
+    falling: true
+  },
+  slag: {
+    name: 'Slag',
+    color: [80, 60, 50],
+    solid: true,
+    id: 'slag',
+    hardness: 2,
+    destructible: true,
+    falling: true
+  },
+  charcoal: {
+    name: 'Charcoal',
+    color: [30, 30, 30],
+    solid: true,
+    id: 'charcoal',
+    hardness: 1,
+    destructible: true,
+    falling: true,
+    flammable: true,
+    burnTime: 200
   }
+};
+
+// Material melting points and transformations
+export const MATERIAL_TEMPERATURES = {
+  iron: { meltPoint: 1400, meltsTo: 'moltenIron', byproduct: 'slag', byproductChance: 0.3 },
+  gold: { meltPoint: 900, meltsTo: 'moltenGold', byproduct: 'slag', byproductChance: 0.2 },
+  sand: { meltPoint: 1600, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
+  stone: { meltPoint: 1800, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
+  coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 }
+};
+
+// Flammable materials
+export const FLAMMABLE_MATERIALS = {
+  grass: { ignitionTemp: 300, burnTime: 30, spreadsTo: ['grass', 'dirt'] },
+  dirt: { ignitionTemp: 400, burnTime: 20, spreadsTo: [] },
+  coal: { ignitionTemp: 400, burnTime: 150, spreadsTo: [] },
+  charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [] }
 };
 
 // Biome requirements (for validation) - adjusted for structured generation

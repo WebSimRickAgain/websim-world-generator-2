@@ -21,10 +21,14 @@ class WorldManager {
     this.player = null;
     this.camera = { x: 0, y: 0 };
     this.mining = false;
+    this.placeMode = false;
     
     this.uiManager = null;
     this.gameLoop = null;
     this.worldRenderer = new WorldRenderer(this);
+    
+    // Temperature tracking for each block
+    this.temperatureMap = null;
     
     this.setupControls();
     this.generateWorld();
@@ -53,6 +57,11 @@ class WorldManager {
       }
       if (e.key === 'd' || e.key === 'D') {
         this.player.keys.right = true;
+      }
+      
+      // Shift toggles place mode
+      if (e.key === 'Shift') {
+        this.placeMode = true;
       }
       
       // Hotbar and inventory
@@ -84,6 +93,10 @@ class WorldManager {
       }
       if (e.key === 'd' || e.key === 'D') {
         this.player.keys.right = false;
+      }
+      
+      if (e.key === 'Shift') {
+        this.placeMode = false;
       }
     });
     
@@ -320,11 +333,17 @@ class WorldManager {
     // Create player
     this.player = new Player(spawnX, spawnY);
     
+    // Initialize temperature map
+    this.temperatureMap = Array(this.worldHeight).fill(0).map(() => Array(this.worldWidth).fill(20)); // Ambient 20°C
+    
     // Create UI manager
     this.uiManager = new UIManager(this.canvas, this.player);
     
     // Create game loop
     this.gameLoop = new GameLoop(this);
+    
+    // Give player starting items including torch
+    this.player.addToInventory('torch', 5);
     
     // Setup mobile controls if on mobile
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);

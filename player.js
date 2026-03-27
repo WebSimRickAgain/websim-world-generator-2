@@ -208,6 +208,13 @@ export class Player {
         speedMultiplier: 100, 
         materials: [],
         speedStat: 'miningSpeed'
+      },
+      torch: {
+        radius: 0,
+        speedMultiplier: 1,
+        materials: [],
+        speedStat: 'miningSpeed',
+        placesBlock: 'fire'
       }
     };
     
@@ -258,7 +265,7 @@ export class Player {
     }
   }
   
-  updateMining(worldMap, worldWidth, worldHeight, getMaterial, deltaTime = 1) {
+  updateMining(worldMap, worldWidth, worldHeight, getMaterial, deltaTime = 1, placeMode = false) {
     if (!this.miningTarget) return null;
     
     const { x, y } = this.miningTarget;
@@ -290,12 +297,26 @@ export class Player {
       return null;
     }
     
+    // Check if we're in place mode
+    const selectedItem = this.getSelectedItem();
+    if (placeMode && selectedItem) {
+      const toolInfo = this.getToolInfo(selectedItem.material);
+      if (toolInfo && toolInfo.placesBlock) {
+        // Place block instead of mining
+        if (materialId === 'air') {
+          this.miningProgress = 0;
+          const targetPos = this.miningTarget;
+          this.miningTarget = null;
+          return [{ x: targetPos.x, y: targetPos.y, material: materialId, placeBlock: toolInfo.placesBlock }];
+        }
+      }
+    }
+    
     // Check for tool bonus
     let speedMultiplier = 1;
     let miningRadius = 0;
     let statMultiplier = 1;
     
-    const selectedItem = this.getSelectedItem();
     if (selectedItem) {
       const toolInfo = this.getToolInfo(selectedItem.material);
       if (toolInfo) {
