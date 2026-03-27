@@ -82,9 +82,9 @@ export class GameLoop {
     // Check for floating blocks periodically
     this.checkFloatingBlocks();
     
-    // Physics updates for falling blocks - faster for water
+    // Physics updates for falling blocks - much faster updates
     this.physicsAccumulator += deltaTime;
-    if (this.physicsAccumulator >= 1.5) {
+    if (this.physicsAccumulator >= 0.3) {
       this.physicsAccumulator = 0;
       this.updateFallingBlocks();
     }
@@ -104,31 +104,35 @@ export class GameLoop {
   checkFloatingBlocks() {
     this.floatingCheckCounter++;
     
-    if (this.floatingCheckCounter < 10) return;
+    if (this.floatingCheckCounter < 5) return; // Check more frequently
     this.floatingCheckCounter = 0;
     
-    // Sample random positions to check for floating blocks
-    const samples = 200;
-    for (let i = 0; i < samples; i++) {
-      const x = Math.floor(Math.random() * this.wm.worldWidth);
-      const y = Math.floor(Math.random() * (this.wm.worldHeight - 1));
-      
-      const materialId = this.wm.materialMap[y][x];
-      const material = getMaterial(materialId);
-      
-      // Check for falling materials + dirt, grass, snow, and water
-      if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
-        const below = this.wm.materialMap[y + 1][x];
-        if (below === 'air' || (materialId === 'water' && below !== 'water')) {
-          this.physicsQueue.add(`${x},${y}`);
-        }
+    // Check visible area + extended area for water
+    const startX = Math.max(0, this.wm.camera.x - 50);
+    const endX = Math.min(this.wm.worldWidth, this.wm.camera.x + this.wm.renderer.viewWidth + 50);
+    const startY = Math.max(0, this.wm.camera.y - 50);
+    const endY = Math.min(this.wm.worldHeight, this.wm.camera.y + this.wm.renderer.viewHeight + 50);
+    
+    // Scan for all water and falling blocks in visible area
+    for (let y = startY; y < endY; y++) {
+      for (let x = startX; x < endX; x++) {
+        const materialId = this.wm.materialMap[y][x];
+        const material = getMaterial(materialId);
         
-        // For water, also check horizontal spreading opportunities
-        if (materialId === 'water') {
-          const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
-          const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
-          if (left === 'air' || right === 'air') {
+        // Check for falling materials + dirt, grass, snow, and water
+        if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
+          const below = this.wm.materialMap[y + 1][x];
+          if (below === 'air' || (materialId === 'water' && below !== 'water')) {
             this.physicsQueue.add(`${x},${y}`);
+          }
+          
+          // For water, also check horizontal spreading opportunities
+          if (materialId === 'water') {
+            const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
+            const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
+            if (left === 'air' || right === 'air') {
+              this.physicsQueue.add(`${x},${y}`);
+            }
           }
         }
       }
@@ -140,7 +144,7 @@ export class GameLoop {
     const waterUpdates = [];
     const solidUpdates = [];
     
-    const toProcess = Array.from(this.physicsQueue).slice(0, 500);
+    const toProcess = Array.from(this.physicsQueue).slice(0, 2000); // Process more blocks
     
     for (const key of toProcess) {
       const [x, y] = key.split(',').map(Number);
