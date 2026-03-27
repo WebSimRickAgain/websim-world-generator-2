@@ -156,7 +156,7 @@ class WorldManager {
     const worldX = Math.floor(screenX + this.camera.x);
     const worldY = Math.floor(screenY + this.camera.y);
     
-    this.player.startMining(worldX, worldY, getMaterial);
+    this.player.startMining(worldX, worldY, getMaterial, this.materialMap, this.worldWidth, this.worldHeight);
   }
   
   async setupMobileControls() {

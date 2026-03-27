@@ -8,10 +8,23 @@ export class Player {
     this.vx = 0;
     this.vy = 0;
     
-    this.speed = 3;
-    this.jumpPower = 8;
-    this.gravity = 0.4;
-    this.maxFallSpeed = 12;
+    // Modular stats
+    this.stats = {
+      speed: 3,
+      jumpPower: 8,
+      jumpHeight: 8, // multiplier for jump
+      gravity: 0.4,
+      maxFallSpeed: 12,
+      
+      // Mining stats
+      miningSpeed: 1.0,
+      diggingSpeed: 1.0,
+      cuttingSpeed: 1.0,
+      miningRange: 60, // pixels from center
+      
+      // Collection
+      collectionRange: 80 // pixels from center for auto-pickup
+    };
     
     this.onGround = false;
     
@@ -22,7 +35,6 @@ export class Player {
     };
     
     // Mining properties
-    this.miningRange = 50; // pixels
     this.miningProgress = 0;
     this.miningTarget = null;
     
@@ -73,25 +85,33 @@ export class Player {
     }
   }
   
+  getCenterX() {
+    return this.x + this.width / 2;
+  }
+  
+  getCenterY() {
+    return this.y + this.height / 2;
+  }
+  
   update(worldMap, worldWidth, worldHeight) {
     // Horizontal movement
     if (this.keys.left) {
-      this.vx = -this.speed;
+      this.vx = -this.stats.speed;
     } else if (this.keys.right) {
-      this.vx = this.speed;
+      this.vx = this.stats.speed;
     } else {
       this.vx *= 0.8; // Friction
     }
     
     // Apply gravity
-    this.vy += this.gravity;
-    if (this.vy > this.maxFallSpeed) {
-      this.vy = this.maxFallSpeed;
+    this.vy += this.stats.gravity;
+    if (this.vy > this.stats.maxFallSpeed) {
+      this.vy = this.stats.maxFallSpeed;
     }
     
     // Jumping
     if (this.keys.jump && this.onGround) {
-      this.vy = -this.jumpPower;
+      this.vy = -this.stats.jumpPower * (this.stats.jumpHeight / 8);
       this.onGround = false;
     }
     
@@ -165,23 +185,76 @@ export class Player {
   
   getToolInfo(tool) {
     const tools = {
-      shovel: { radius: 2, speedMultiplier: 3, materials: ['dirt', 'sand', 'snow', 'grass'] },
-      pickaxe: { radius: 2, speedMultiplier: 3, materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond'] },
-      axe: { radius: 2, speedMultiplier: 3, materials: [] }, // Will be used for wood later
-      bomb: { radius: 5, speedMultiplier: 100, materials: [] } // Bombs destroy everything in large radius instantly
+      shovel: { 
+        radius: 1, 
+        speedMultiplier: 3, 
+        materials: ['dirt', 'sand', 'snow', 'grass'],
+        speedStat: 'diggingSpeed'
+      },
+      pickaxe: { 
+        radius: 1, 
+        speedMultiplier: 3, 
+        materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond'],
+        speedStat: 'miningSpeed'
+      },
+      axe: { 
+        radius: 1, 
+        speedMultiplier: 3, 
+        materials: [],
+        speedStat: 'cuttingSpeed'
+      },
+      bomb: { 
+        radius: 5, 
+        speedMultiplier: 100, 
+        materials: [],
+        speedStat: 'miningSpeed'
+      }
     };
     
     return tools[tool] || null;
   }
   
-  startMining(worldX, worldY, getMaterial) {
-    const dx = worldX - (this.x + this.width / 2);
-    const dy = worldY - (this.y + this.height / 2);
+  startMining(worldX, worldY, getMaterial, worldMap, worldWidth, worldHeight) {
+    const centerX = this.getCenterX();
+    const centerY = this.getCenterY();
+    const dx = worldX - centerX;
+    const dy = worldY - centerY;
     const distance = Math.sqrt(dx * dx + dy * dy);
     
-    if (distance <= this.miningRange) {
-      this.miningTarget = { x: worldX, y: worldY };
-      this.miningProgress = 0;
+    // Check if in range
+    if (distance > this.stats.miningRange) {
+      return;
+    }
+    
+    // Check line of sight from player center to target
+    const steps = Math.ceil(distance);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const checkX = Math.floor(centerX + dx * t);
+      const checkY = Math.floor(centerY + dy * t);
+      
+      if (checkX >= 0 && checkX < worldWidth && checkY >= 0 && checkY < worldHeight) {
+        const material = worldMap[checkY][checkX];
+        const matInfo = getMaterial(material);
+        
+        // If we hit a solid block before reaching target, mine that instead
+        if (matInfo.solid && matInfo.destructible) {
+          this.miningTarget = { x: checkX, y: checkY };
+          this.miningProgress = 0;
+          return;
+        }
+      }
+    }
+    
+    // Target is clear or we reached it
+    if (worldX >= 0 && worldX < worldWidth && worldY >= 0 && worldY < worldHeight) {
+      const material = worldMap[Math.floor(worldY)][Math.floor(worldX)];
+      const matInfo = getMaterial(material);
+      
+      if (matInfo.destructible) {
+        this.miningTarget = { x: worldX, y: worldY };
+        this.miningProgress = 0;
+      }
     }
   }
   
@@ -191,11 +264,13 @@ export class Player {
     const { x, y } = this.miningTarget;
     
     // Check if target is still in range
-    const dx = x - (this.x + this.width / 2);
-    const dy = y - (this.y + this.height / 2);
+    const centerX = this.getCenterX();
+    const centerY = this.getCenterY();
+    const dx = x - centerX;
+    const dy = y - centerY;
     const distance = Math.sqrt(dx * dx + dy * dy);
     
-    if (distance > this.miningRange) {
+    if (distance > this.stats.miningRange) {
       this.miningTarget = null;
       this.miningProgress = 0;
       return null;
@@ -217,7 +292,8 @@ export class Player {
     
     // Check for tool bonus
     let speedMultiplier = 1;
-    let miningRadius = 1;
+    let miningRadius = 0;
+    let statMultiplier = 1;
     
     const selectedItem = this.getSelectedItem();
     if (selectedItem) {
@@ -227,11 +303,13 @@ export class Player {
         if (toolInfo.materials.length === 0 || toolInfo.materials.includes(materialId)) {
           speedMultiplier = toolInfo.speedMultiplier;
         }
+        // Apply stat multiplier
+        statMultiplier = this.stats[toolInfo.speedStat] || 1;
       }
     }
     
-    // Progress mining based on hardness and tool
-    const miningSpeed = (1 / (material.hardness || 1)) * speedMultiplier;
+    // Progress mining based on hardness, tool, and stats
+    const miningSpeed = (1 / (material.hardness || 1)) * speedMultiplier * statMultiplier;
     this.miningProgress += miningSpeed * deltaTime;
     
     // Block broken
@@ -240,22 +318,34 @@ export class Player {
       const targetPos = this.miningTarget;
       this.miningTarget = null;
       
-      // Mine in radius
+      // Mine primary block and radius if tool has one
       const results = [];
       const centerX = Math.floor(targetPos.x);
       const centerY = Math.floor(targetPos.y);
       
-      for (let dy = -miningRadius + 1; dy < miningRadius; dy++) {
-        for (let dx = -miningRadius + 1; dx < miningRadius; dx++) {
-          const nx = centerX + dx;
-          const ny = centerY + dy;
-          
-          if (nx >= 0 && nx < worldWidth && ny >= 0 && ny < worldHeight) {
-            const mat = worldMap[ny][nx];
-            const matInfo = getMaterial(mat);
+      // Always mine the center block
+      const centerMat = worldMap[centerY][centerX];
+      const centerMatInfo = getMaterial(centerMat);
+      if (centerMatInfo.destructible) {
+        results.push({ x: centerX, y: centerY, material: centerMat });
+      }
+      
+      // Mine radius if applicable
+      if (miningRadius > 0) {
+        for (let dy = -miningRadius; dy <= miningRadius; dy++) {
+          for (let dx = -miningRadius; dx <= miningRadius; dx++) {
+            if (dx === 0 && dy === 0) continue; // Skip center (already added)
             
-            if (matInfo.destructible) {
-              results.push({ x: nx, y: ny, material: mat });
+            const nx = centerX + dx;
+            const ny = centerY + dy;
+            
+            if (nx >= 0 && nx < worldWidth && ny >= 0 && ny < worldHeight) {
+              const mat = worldMap[ny][nx];
+              const matInfo = getMaterial(mat);
+              
+              if (matInfo.destructible) {
+                results.push({ x: nx, y: ny, material: mat });
+              }
             }
           }
         }
@@ -287,16 +377,45 @@ export class Player {
       }
     }
     
+    // Draw mining reach circle (subtle)
+    const centerX = this.getCenterX() - camera.x;
+    const centerY = this.getCenterY() - camera.y;
+    const reachRadius = this.stats.miningRange;
+    
+    // Draw circle outline at reach distance (sparse points for performance)
+    for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 16) {
+      const px = Math.floor(centerX + Math.cos(angle) * reachRadius);
+      const py = Math.floor(centerY + Math.sin(angle) * reachRadius);
+      renderer.setPixel(px, py, 100, 100, 150); // Faint blue
+    }
+    
     // Draw mining indicator
     if (this.miningTarget) {
       const targetScreenX = Math.floor(this.miningTarget.x - camera.x);
       const targetScreenY = Math.floor(this.miningTarget.y - camera.y);
       
-      // Draw progress as outline
-      const progress = Math.floor(this.miningProgress * 255);
+      // Draw crosshair
+      const progress = this.miningProgress;
+      const color = Math.floor(progress * 255);
+      
       renderer.setPixel(targetScreenX, targetScreenY, 255, 255, 0);
-      renderer.setPixel(targetScreenX + 1, targetScreenY, progress, progress, 0);
-      renderer.setPixel(targetScreenX, targetScreenY + 1, progress, progress, 0);
+      renderer.setPixel(targetScreenX + 1, targetScreenY, 255, color, 0);
+      renderer.setPixel(targetScreenX - 1, targetScreenY, 255, color, 0);
+      renderer.setPixel(targetScreenX, targetScreenY + 1, 255, color, 0);
+      renderer.setPixel(targetScreenX, targetScreenY - 1, 255, color, 0);
+      
+      // Draw line from player to target
+      const dx = targetScreenX - centerX;
+      const dy = targetScreenY - centerY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const steps = Math.floor(dist);
+      
+      for (let i = 0; i < steps; i += 3) {
+        const t = i / dist;
+        const lx = Math.floor(centerX + dx * t);
+        const ly = Math.floor(centerY + dy * t);
+        renderer.setPixel(lx, ly, 200, 200, 100);
+      }
     }
   }
 }

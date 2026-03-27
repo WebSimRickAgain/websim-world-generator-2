@@ -43,13 +43,25 @@ export class GameLoop {
             const mat = getMaterial(material);
             const droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
             
-            // Add to inventory
-            this.wm.player.addToInventory(droppedMaterial, 1);
+            // Check if material should auto-collect (sand within collection range)
+            const centerX = this.wm.player.getCenterX();
+            const centerY = this.wm.player.getCenterY();
+            const dx = x - centerX;
+            const dy = y - centerY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (material === 'sand' && distance <= this.wm.player.stats.collectionRange) {
+              // Auto-collect sand
+              this.wm.player.addToInventory(droppedMaterial, 1);
+            } else {
+              // Add to inventory normally
+              this.wm.player.addToInventory(droppedMaterial, 1);
+            }
             
             // Remove block from world
             this.wm.materialMap[y][x] = 'air';
             
-            // Mark for physics update
+            // Mark for physics update (extra important for sand)
             this.markForPhysics(x, y);
           }
         }
