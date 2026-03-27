@@ -200,6 +200,36 @@ export const MATERIALS = {
     falling: true,
     flammable: true,
     burnTime: 200
+  },
+  wood: {
+    name: 'Wood',
+    color: [101, 67, 33],
+    solid: true,
+    id: 'wood',
+    hardness: 2,
+    destructible: true,
+    falling: false,
+    flammable: true
+  },
+  leaves: {
+    name: 'Leaves',
+    color: [50, 150, 50],
+    solid: false,
+    id: 'leaves',
+    hardness: 0.2,
+    destructible: true,
+    falling: false,
+    flammable: true
+  },
+  fern: {
+    name: 'Fern',
+    color: [60, 180, 60],
+    solid: false,
+    id: 'fern',
+    hardness: 0.1,
+    destructible: true,
+    falling: false,
+    flammable: true
   }
 };
 
@@ -217,7 +247,10 @@ export const FLAMMABLE_MATERIALS = {
   grass: { ignitionTemp: 300, burnTime: 30, spreadsTo: ['grass', 'dirt'] },
   dirt: { ignitionTemp: 400, burnTime: 20, spreadsTo: [] },
   coal: { ignitionTemp: 400, burnTime: 150, spreadsTo: [] },
-  charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [] }
+  charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [] },
+  wood: { ignitionTemp: 300, burnTime: 80, spreadsTo: ['wood', 'leaves'] },
+  leaves: { ignitionTemp: 250, burnTime: 15, spreadsTo: ['leaves'] },
+  fern: { ignitionTemp: 280, burnTime: 10, spreadsTo: [] }
 };
 
 // Biome requirements (for validation) - adjusted for structured generation

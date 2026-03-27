@@ -426,6 +426,100 @@ export class WorldGenerator {
     return oreMap;
   }
   
+  // Generate trees and plants on surface
+  generatePlants(materialMap, surfaceHeights) {
+    const plantMap = materialMap.map(row => [...row]);
+    
+    // Trees on grass and dirt
+    for (let x = 0; x < this.width; x++) {
+      const { y: surfaceY, biome } = surfaceHeights[x];
+      const surfaceMat = plantMap[surfaceY]?.[x];
+      
+      // Skip oceans and unsuitable biomes
+      if (biome === 'ocean') continue;
+      
+      // Tree spawn chance varies by biome
+      let treeChance = 0;
+      if (biome === 'forest' && (surfaceMat === 'grass' || surfaceMat === 'dirt')) {
+        treeChance = 0.02;
+      } else if (biome === 'snow' && surfaceMat === 'snow') {
+        treeChance = 0.01;
+      }
+      
+      if (Math.random() < treeChance) {
+        this.placeTree(plantMap, x, surfaceY, biome);
+      }
+      
+      // Ferns on stone
+      if (surfaceMat === 'stone' && Math.random() < 0.05) {
+        this.placeFern(plantMap, x, surfaceY);
+      }
+      
+      // Small plants on grass
+      if (surfaceMat === 'grass' && Math.random() < 0.08) {
+        this.placeFern(plantMap, x, surfaceY);
+      }
+    }
+    
+    return plantMap;
+  }
+  
+  // Place a procedural tree
+  placeTree(map, x, baseY, biome) {
+    // Tree parameters
+    const trunkHeight = 8 + Math.floor(Math.random() * 6);
+    const canopyRadius = 3 + Math.floor(Math.random() * 2);
+    
+    // Check if there's space
+    if (baseY - trunkHeight - canopyRadius < 0) return;
+    if (x - canopyRadius < 0 || x + canopyRadius >= this.width) return;
+    
+    // Place trunk
+    for (let dy = 0; dy < trunkHeight; dy++) {
+      const ty = baseY - dy;
+      if (ty >= 0 && ty < this.height) {
+        map[ty][x] = 'wood';
+      }
+    }
+    
+    // Place canopy (circular leaves)
+    const canopyY = baseY - trunkHeight;
+    for (let dy = -canopyRadius; dy <= canopyRadius; dy++) {
+      for (let dx = -canopyRadius; dx <= canopyRadius; dx++) {
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        
+        // Create rounded canopy with noise
+        const noiseVal = this.detailNoise((x + dx) * 0.3, (canopyY + dy) * 0.3);
+        const maxDist = canopyRadius + noiseVal * 1.5;
+        
+        if (dist <= maxDist) {
+          const lx = x + dx;
+          const ly = canopyY + dy;
+          
+          if (lx >= 0 && lx < this.width && ly >= 0 && ly < this.height) {
+            // Don't overwrite trunk
+            if (map[ly][lx] !== 'wood') {
+              map[ly][lx] = 'leaves';
+            }
+          }
+        }
+      }
+    }
+  }
+  
+  // Place a small fern
+  placeFern(map, x, y) {
+    // Simple 1-3 block tall fern
+    const height = 1 + Math.floor(Math.random() * 3);
+    
+    for (let dy = 0; dy < height; dy++) {
+      const fy = y - dy - 1;
+      if (fy >= 0 && fy < this.height && map[fy][x] === 'air') {
+        map[fy][x] = 'fern';
+      }
+    }
+  }
+  
   // Place an ore vein with organic clustering
   placeOreVein(map, startX, startY, oreType) {
     // Much larger vein sizes

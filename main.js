@@ -434,12 +434,18 @@ class WorldManager {
     // Layer 7: Ores
     this.statusEl.textContent = 'Pass 7: Ore veins...';
     materialMap = generator.addOres(materialMap);
+    await this.worldRenderer.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
+    // Layer 8: Plants and trees
+    this.statusEl.textContent = 'Pass 8: Growing plants...';
+    materialMap = generator.generatePlants(materialMap, surfaceHeights);
     this.materialMap = materialMap;
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 8: Spawn crates
-    this.statusEl.textContent = 'Pass 8: Placing crates...';
+    // Layer 9: Spawn crates
+    this.statusEl.textContent = 'Pass 9: Placing crates...';
     this.crates = this.spawnCrates(materialMap);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
