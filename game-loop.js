@@ -1,192 +1,4 @@
-import { getMaterial } from './biome-system.js';
-
-export class GameLoop {
-  constructor(worldManager) {
-    this.wm = worldManager;
-    this.gameLoopId = null;
-    this.physicsAccumulator = 0;
-    this.floatingCheckCounter = 0;
-    this.physicsQueue = new Set();
-  }
-  
-  start() {
-    let lastTime = performance.now();
-    this.physicsAccumulator = 0;
-    
-    const loop = (currentTime) => {
-      if (!this.wm.gameMode) return;
-      
-      const deltaTime = Math.min((currentTime - lastTime) / 16.67, 2);
-      lastTime = currentTime;
-      
-      // Update player
-      this.wm.player.update(this.wm.materialMap, this.wm.worldWidth, this.wm.worldHeight);
-      
-      // Check crate collisions
-      this.checkCrateCollisions();
-      
-      // Handle mining
-      if (this.wm.mining && this.wm.player) {
-        const brokenBlocks = this.wm.player.updateMining(
-          this.wm.materialMap, 
-          this.wm.worldWidth, 
-          this.wm.worldHeight, 
-          getMaterial, 
-          deltaTime
-        );
-        
-        if (brokenBlocks) {
-          for (const brokenBlock of brokenBlocks) {
-            const { x, y, material } = brokenBlock;
-            
-            // Convert grass to dirt when broken
-            const mat = getMaterial(material);
-            let droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
-            
-            // 20% chance for stone to turn into sand when mined
-            if (material === 'stone' && Math.random() < 0.2) {
-              droppedMaterial = 'sand';
-              this.wm.materialMap[y][x] = 'sand';
-              this.markForPhysics(x, y);
-            } else {
-              // Remove block from world
-              this.wm.materialMap[y][x] = 'air';
-              this.markForPhysics(x, y);
-            }
-            
-            // Check if material should auto-collect (sand within collection range)
-            const centerX = this.wm.player.getCenterX();
-            const centerY = this.wm.player.getCenterY();
-            const dx = x - centerX;
-            const dy = y - centerY;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            
-            if (material === 'sand' && distance <= this.wm.player.stats.collectionRange) {
-              // Auto-collect sand
-              this.wm.player.addToInventory(droppedMaterial, 1);
-            } else {
-              // Add to inventory normally (unless stone turned to falling sand)
-              if (!(material === 'stone' && droppedMaterial === 'sand')) {
-                this.wm.player.addToInventory(droppedMaterial, 1);
-              }
-            }
-          }
-        }
-      }
-      
-      // Physics updates for falling blocks
-      this.physicsAccumulator += deltaTime;
-      if (this.physicsAccumulator >= 3) {
-        this.physicsAccumulator = 0;
-        this.updateFallingBlocks();
-      }
-      
-      // Check for floating blocks periodically
-      this.checkFloatingBlocks();
-      
-      // Update camera to follow player
-      this.updateCamera();
-      
-      // Render
-      this.wm.worldRenderer.renderGameView();
-      
-      this.gameLoopId = requestAnimationFrame(loop);
-    };
-    
-    this.gameLoopId = requestAnimationFrame(loop);
-  }
-  
-  stop() {
-    if (this.gameLoopId) {
-      cancelAnimationFrame(this.gameLoopId);
-      this.gameLoopId = null;
-    }
-  }
-  
-  updateCamera() {
-    this.wm.camera.x = Math.floor(this.wm.player.x - this.wm.renderer.viewWidth / 2 + this.wm.player.width / 2);
-    this.wm.camera.y = Math.floor(this.wm.player.y - this.wm.renderer.viewHeight / 2 + this.wm.player.height / 2);
-    
-    // Clamp camera to world bounds
-    this.wm.camera.x = Math.max(0, Math.min(this.wm.worldWidth - this.wm.renderer.viewWidth, this.wm.camera.x));
-    this.wm.camera.y = Math.max(0, Math.min(this.wm.worldHeight - this.wm.renderer.viewHeight, this.wm.camera.y));
-  }
-  
-  checkCrateCollisions() {
-    if (!this.wm.player || !this.wm.crates) return;
-    
-    const playerBox = {
-      x: this.wm.player.x,
-      y: this.wm.player.y,
-      width: this.wm.player.width,
-      height: this.wm.player.height
-    };
-    
-    for (let i = this.wm.crates.length - 1; i >= 0; i--) {
-      const crate = this.wm.crates[i];
-      
-      // Check overlap
-      if (playerBox.x < crate.x + crate.width &&
-          playerBox.x + playerBox.width > crate.x &&
-          playerBox.y < crate.y + crate.height &&
-          playerBox.y + playerBox.height > crate.y) {
-        
-        // Pick up crate - add tool and bomb to inventory
-        this.wm.player.addToInventory(crate.tool, 1);
-        if (crate.hasBomb) {
-          this.wm.player.addToInventory('bomb', 1);
-        }
-        this.wm.crates.splice(i, 1);
-      }
-    }
-  }
-  
-  markForPhysics(x, y) {
-    // Mark surrounding blocks for physics check
-    for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-          const material = this.wm.materialMap[ny][nx];
-          // Always mark water blocks and blocks above water
-          if (material === 'water' || (ny > 0 && this.wm.materialMap[ny - 1][nx] === 'water')) {
-            this.physicsQueue.add(`${nx},${ny}`);
-          }
-          // Mark blocks around the changed position
-          if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
-            this.physicsQueue.add(`${nx},${ny}`);
-          }
-        }
-      }
-    }
-  }
-  
-  checkFloatingBlocks() {
-    this.floatingCheckCounter++;
-    
-    if (this.floatingCheckCounter < 15) return;
-    this.floatingCheckCounter = 0;
-    
-    // Sample random positions to check for floating blocks
-    const samples = 100;
-    for (let i = 0; i < samples; i++) {
-      const x = Math.floor(Math.random() * this.wm.worldWidth);
-      const y = Math.floor(Math.random() * (this.wm.worldHeight - 1));
-      
-      const materialId = this.wm.materialMap[y][x];
-      const material = getMaterial(materialId);
-      
-      // Check for falling materials + dirt, grass, snow, and water
-      if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
-        const below = this.wm.materialMap[y + 1][x];
-        if (below === 'air' || (materialId === 'water' && below !== 'water')) {
-          this.physicsQueue.add(`${x},${y}`);
-        }
-      }
-    }
-  }
-  
+<<<<<<< SEARCH
   updateFallingBlocks() {
     const toProcess = Array.from(this.physicsQueue).slice(0, 300);
     const processed = new Set();
@@ -289,4 +101,278 @@ export class GameLoop {
       }
     }
   }
-}
+=======
+  updateFallingBlocks() {
+    // Process water first, then solids
+    const waterUpdates = [];
+    const solidUpdates = [];
+    
+    const toProcess = Array.from(this.physicsQueue).slice(0, 500);
+    
+    for (const key of toProcess) {
+      const [x, y] = key.split(',').map(Number);
+      
+      if (y >= this.wm.worldHeight - 1) continue;
+      
+      const materialId = this.wm.materialMap[y][x];
+      
+      if (materialId === 'water') {
+        waterUpdates.push({ x, y });
+      } else {
+        solidUpdates.push({ x, y, materialId });
+      }
+    }
+    
+    // Process water with pressure-based flow
+    const processed = new Set();
+    for (const { x, y } of waterUpdates) {
+      if (processed.has(`${x},${y}`)) continue;
+      processed.add(`${x},${y}`);
+      
+      if (this.wm.materialMap[y][x] !== 'water') continue;
+      
+      const below = y < this.wm.worldHeight - 1 ? this.wm.materialMap[y + 1][x] : 'stone';
+      
+      // Priority 1: Fall down
+      if (below === 'air') {
+        this.wm.materialMap[y + 1][x] = 'water';
+        this.wm.materialMap[y][x] = 'air';
+        this.markForPhysics(x, y + 1);
+        this.markForPhysics(x, y);
+        processed.add(`${x},${y + 1}`);
+        continue;
+      }
+      
+      // Priority 2: Spread horizontally with pressure
+      const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
+      const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
+      
+      // Count water above to simulate pressure
+      let pressure = 0;
+      for (let checkY = y - 1; checkY >= Math.max(0, y - 5); checkY--) {
+        if (this.wm.materialMap[checkY][x] === 'water') {
+          pressure++;
+        } else {
+          break;
+        }
+      }
+      
+      // Higher pressure = more spreading distance
+      const spreadRange = Math.min(3 + pressure, 8);
+      
+      // Check left and right directions for available air
+      let leftDist = 0;
+      let rightDist = 0;
+      
+      // Check left
+      for (let dx = 1; dx <= spreadRange; dx++) {
+        if (x - dx < 0) break;
+        const checkMat = this.wm.materialMap[y][x - dx];
+        if (checkMat === 'air') {
+          leftDist = dx;
+          break;
+        } else if (checkMat !== 'water') {
+          break;
+        }
+      }
+      
+      // Check right
+      for (let dx = 1; dx <= spreadRange; dx++) {
+        if (x + dx >= this.wm.worldWidth) break;
+        const checkMat = this.wm.materialMap[y][x + dx];
+        if (checkMat === 'air') {
+          rightDist = dx;
+          break;
+        } else if (checkMat !== 'water') {
+          break;
+        }
+      }
+      
+      // Flow toward nearest air gap
+      if (leftDist > 0 || rightDist > 0) {
+        if (leftDist > 0 && rightDist > 0) {
+          // Both sides available, choose randomly or based on distance
+          if (leftDist === rightDist) {
+            // Same distance, random
+            if (Math.random() < 0.5 && left === 'air') {
+              this.wm.materialMap[y][x - 1] = 'water';
+              this.wm.materialMap[y][x] = 'air';
+              this.markForPhysics(x - 1, y);
+              this.markForPhysics(x, y);
+              processed.add(`${x - 1},${y}`);
+            } else if (right === 'air') {
+              this.wm.materialMap[y][x + 1] = 'water';
+              this.wm.materialMap[y][x] = 'air';
+              this.markForPhysics(x + 1, y);
+              this.markForPhysics(x, y);
+              processed.add(`${x + 1},${y}`);
+            }
+          } else {
+            // Flow toward closer air
+            if (leftDist < rightDist && left === 'air') {
+              this.wm.materialMap[y][x - 1] = 'water';
+              this.wm.materialMap[y][x] = 'air';
+              this.markForPhysics(x - 1, y);
+              this.markForPhysics(x, y);
+              processed.add(`${x - 1},${y}`);
+            } else if (right === 'air') {
+              this.wm.materialMap[y][x + 1] = 'water';
+              this.wm.materialMap[y][x] = 'air';
+              this.markForPhysics(x + 1, y);
+              this.markForPhysics(x, y);
+              processed.add(`${x + 1},${y}`);
+            }
+          }
+        } else if (leftDist > 0 && left === 'air') {
+          this.wm.materialMap[y][x - 1] = 'water';
+          this.wm.materialMap[y][x] = 'air';
+          this.markForPhysics(x - 1, y);
+          this.markForPhysics(x, y);
+          processed.add(`${x - 1},${y}`);
+        } else if (rightDist > 0 && right === 'air') {
+          this.wm.materialMap[y][x + 1] = 'water';
+          this.wm.materialMap[y][x] = 'air';
+          this.markForPhysics(x + 1, y);
+          this.markForPhysics(x, y);
+          processed.add(`${x + 1},${y}`);
+        }
+      }
+    }
+    
+    // Process solid falling blocks
+    for (const { x, y, materialId } of solidUpdates) {
+      if (processed.has(`${x},${y}`)) continue;
+      
+      const material = getMaterial(materialId);
+      
+      if (!material.falling && materialId !== 'dirt' && materialId !== 'grass' && materialId !== 'snow') {
+        continue;
+      }
+      
+      if (this.wm.materialMap[y][x] !== materialId) continue;
+      
+      const below = this.wm.materialMap[y + 1][x];
+      
+      // First try to fall straight down
+      if (below === 'air' || below === 'water') {
+        this.wm.materialMap[y + 1][x] = materialId;
+        this.wm.materialMap[y][x] = below;
+        this.markForPhysics(x, y + 1);
+        this.markForPhysics(x, y);
+        continue;
+      }
+      
+      // Try diagonal falling
+      const leftBelow = x > 0 && y < this.wm.worldHeight - 1 ? this.wm.materialMap[y + 1][x - 1] : 'stone';
+      const rightBelow = x < this.wm.worldWidth - 1 && y < this.wm.worldHeight - 1 ? this.wm.materialMap[y + 1][x + 1] : 'stone';
+      const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
+      const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
+      
+      const canSlideLeft = (leftBelow === 'air' || leftBelow === 'water') && (left === 'air' || left === 'water');
+      const canSlideRight = (rightBelow === 'air' || rightBelow === 'water') && (right === 'air' || right === 'water');
+      
+      if (canSlideLeft && canSlideRight) {
+        if (Math.random() < 0.5) {
+          this.wm.materialMap[y + 1][x - 1] = materialId;
+          this.wm.materialMap[y][x] = left;
+          this.markForPhysics(x - 1, y + 1);
+          this.markForPhysics(x, y);
+        } else {
+          this.wm.materialMap[y + 1][x + 1] = materialId;
+          this.wm.materialMap[y][x] = right;
+          this.markForPhysics(x + 1, y + 1);
+          this.markForPhysics(x, y);
+        }
+      } else if (canSlideLeft) {
+        this.wm.materialMap[y + 1][x - 1] = materialId;
+        this.wm.materialMap[y][x] = left;
+        this.markForPhysics(x - 1, y + 1);
+        this.markForPhysics(x, y);
+      } else if (canSlideRight) {
+        this.wm.materialMap[y + 1][x + 1] = materialId;
+        this.wm.materialMap[y][x] = right;
+        this.markForPhysics(x + 1, y + 1);
+        this.markForPhysics(x, y);
+      }
+    }
+    
+    this.physicsQueue.clear();
+  }
+=======
+
+<<<<<<< SEARCH
+      // Physics updates for falling blocks
+      this.physicsAccumulator += deltaTime;
+      if (this.physicsAccumulator >= 3) {
+        this.physicsAccumulator = 0;
+        this.updateFallingBlocks();
+      }
+=======
+      // Physics updates for falling blocks - faster for water
+      this.physicsAccumulator += deltaTime;
+      if (this.physicsAccumulator >= 1.5) {
+        this.physicsAccumulator = 0;
+        this.updateFallingBlocks();
+      }
+=======
+
+<<<<<<< SEARCH
+  checkFloatingBlocks() {
+    this.floatingCheckCounter++;
+    
+    if (this.floatingCheckCounter < 15) return;
+    this.floatingCheckCounter = 0;
+    
+    // Sample random positions to check for floating blocks
+    const samples = 100;
+    for (let i = 0; i < samples; i++) {
+      const x = Math.floor(Math.random() * this.wm.worldWidth);
+      const y = Math.floor(Math.random() * (this.wm.worldHeight - 1));
+      
+      const materialId = this.wm.materialMap[y][x];
+      const material = getMaterial(materialId);
+      
+      // Check for falling materials + dirt, grass, snow, and water
+      if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
+        const below = this.wm.materialMap[y + 1][x];
+        if (below === 'air' || (materialId === 'water' && below !== 'water')) {
+          this.physicsQueue.add(`${x},${y}`);
+        }
+      }
+    }
+  }
+=======
+  checkFloatingBlocks() {
+    this.floatingCheckCounter++;
+    
+    if (this.floatingCheckCounter < 10) return;
+    this.floatingCheckCounter = 0;
+    
+    // Sample random positions to check for floating blocks
+    const samples = 200;
+    for (let i = 0; i < samples; i++) {
+      const x = Math.floor(Math.random() * this.wm.worldWidth);
+      const y = Math.floor(Math.random() * (this.wm.worldHeight - 1));
+      
+      const materialId = this.wm.materialMap[y][x];
+      const material = getMaterial(materialId);
+      
+      // Check for falling materials + dirt, grass, snow, and water
+      if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
+        const below = this.wm.materialMap[y + 1][x];
+        if (below === 'air' || (materialId === 'water' && below !== 'water')) {
+          this.physicsQueue.add(`${x},${y}`);
+        }
+        
+        // For water, also check horizontal spreading opportunities
+        if (materialId === 'water') {
+          const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
+          const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
+          if (left === 'air' || right === 'air') {
+            this.physicsQueue.add(`${x},${y}`);
+          }
+        }
+      }
+    }
+  }
+=======
