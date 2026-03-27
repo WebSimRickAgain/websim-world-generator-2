@@ -41,7 +41,18 @@ export class GameLoop {
             
             // Convert grass to dirt when broken
             const mat = getMaterial(material);
-            const droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
+            let droppedMaterial = mat.turnsIntoDirt ? 'dirt' : material;
+            
+            // 20% chance for stone to turn into sand when mined
+            if (material === 'stone' && Math.random() < 0.2) {
+              droppedMaterial = 'sand';
+              this.wm.materialMap[y][x] = 'sand';
+              this.markForPhysics(x, y);
+            } else {
+              // Remove block from world
+              this.wm.materialMap[y][x] = 'air';
+              this.markForPhysics(x, y);
+            }
             
             // Check if material should auto-collect (sand within collection range)
             const centerX = this.wm.player.getCenterX();
@@ -54,15 +65,11 @@ export class GameLoop {
               // Auto-collect sand
               this.wm.player.addToInventory(droppedMaterial, 1);
             } else {
-              // Add to inventory normally
-              this.wm.player.addToInventory(droppedMaterial, 1);
+              // Add to inventory normally (unless stone turned to falling sand)
+              if (!(material === 'stone' && droppedMaterial === 'sand')) {
+                this.wm.player.addToInventory(droppedMaterial, 1);
+              }
             }
-            
-            // Remove block from world
-            this.wm.materialMap[y][x] = 'air';
-            
-            // Mark for physics update (extra important for sand)
-            this.markForPhysics(x, y);
           }
         }
       }
@@ -170,7 +177,8 @@ export class GameLoop {
       const materialId = this.wm.materialMap[y][x];
       const material = getMaterial(materialId);
       
-      if (material.falling && y < this.wm.worldHeight - 1) {
+      // Check for falling materials + dirt, grass, snow, and water
+      if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
         const below = this.wm.materialMap[y + 1][x];
         if (below === 'air' || (materialId === 'water' && below !== 'water')) {
           this.physicsQueue.add(`${x},${y}`);
@@ -194,36 +202,55 @@ export class GameLoop {
       const materialId = this.wm.materialMap[y][x];
       const material = getMaterial(materialId);
       
-      if (!material.falling) continue;
-      
-      const below = this.wm.materialMap[y + 1][x];
-      
-      // Water behavior - only falls straight down
+      // Water cellular automata (Terraria-style)
       if (materialId === 'water') {
+        const below = this.wm.materialMap[y + 1][x];
+        const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
+        const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
+        
+        // Fall down first
         if (below === 'air') {
           this.wm.materialMap[y + 1][x] = 'water';
           this.wm.materialMap[y][x] = 'air';
-          // Mark blocks around the new water position
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const nx = x + dx;
-              const ny = y + 1 + dy;
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                this.physicsQueue.add(`${nx},${ny}`);
-              }
+          this.markForPhysics(x, y + 1);
+          this.markForPhysics(x, y);
+          continue;
+        }
+        
+        // Spread horizontally if can't fall
+        if (below !== 'air') {
+          const canFlowLeft = left === 'air';
+          const canFlowRight = right === 'air';
+          
+          if (canFlowLeft && canFlowRight) {
+            if (Math.random() < 0.5) {
+              this.wm.materialMap[y][x - 1] = 'water';
+              this.markForPhysics(x - 1, y);
+            } else {
+              this.wm.materialMap[y][x + 1] = 'water';
+              this.markForPhysics(x + 1, y);
             }
+          } else if (canFlowLeft) {
+            this.wm.materialMap[y][x - 1] = 'water';
+            this.markForPhysics(x - 1, y);
+          } else if (canFlowRight) {
+            this.wm.materialMap[y][x + 1] = 'water';
+            this.markForPhysics(x + 1, y);
           }
         }
         continue;
       }
       
-      // Sand behavior
-      if (materialId === 'sand') {
+      // Falling blocks (sand, snow, dirt, grass)
+      if (material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow') {
+        const below = this.wm.materialMap[y + 1][x];
+        
         // First try to fall straight down
         if (below === 'air' || below === 'water') {
           this.wm.materialMap[y + 1][x] = materialId;
           this.wm.materialMap[y][x] = below;
           this.markForPhysics(x, y + 1);
+          this.markForPhysics(x, y);
           continue;
         }
         
@@ -241,19 +268,23 @@ export class GameLoop {
             this.wm.materialMap[y + 1][x - 1] = materialId;
             this.wm.materialMap[y][x] = left;
             this.markForPhysics(x - 1, y + 1);
+            this.markForPhysics(x, y);
           } else {
             this.wm.materialMap[y + 1][x + 1] = materialId;
             this.wm.materialMap[y][x] = right;
             this.markForPhysics(x + 1, y + 1);
+            this.markForPhysics(x, y);
           }
         } else if (canSlideLeft) {
           this.wm.materialMap[y + 1][x - 1] = materialId;
           this.wm.materialMap[y][x] = left;
           this.markForPhysics(x - 1, y + 1);
+          this.markForPhysics(x, y);
         } else if (canSlideRight) {
           this.wm.materialMap[y + 1][x + 1] = materialId;
           this.wm.materialMap[y][x] = right;
           this.markForPhysics(x + 1, y + 1);
+          this.markForPhysics(x, y);
         }
       }
     }

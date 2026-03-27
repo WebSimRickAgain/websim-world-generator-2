@@ -36,7 +36,7 @@ export const MATERIALS = {
     id: 'dirt',
     hardness: 1,
     destructible: true,
-    falling: false
+    falling: true
   },
   stone: { 
     name: 'Stone', 
@@ -72,7 +72,7 @@ export const MATERIALS = {
     id: 'snow',
     hardness: 0.5,
     destructible: true,
-    falling: false
+    falling: true
   },
   coal: { 
     name: 'Coal', 
