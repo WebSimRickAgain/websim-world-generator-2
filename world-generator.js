@@ -1,18 +1,31 @@
 import { createNoise2D } from 'https://esm.sh/simplex-noise@4.0.1';
 
+// Seeded random number generator
+class SeededRandom {
+  constructor(seed) {
+    this.seed = seed;
+  }
+  
+  next() {
+    this.seed = (this.seed * 9301 + 49297) % 233280;
+    return this.seed / 233280;
+  }
+}
+
 export class WorldGenerator {
   constructor(width, height, seed = Math.random()) {
     this.width = width;
     this.height = height;
     this.seed = seed;
+    this.random = new SeededRandom(Math.floor(seed * 1000000));
     
-    // Create multiple noise functions for different purposes
-    this.surfaceNoise = createNoise2D(() => this.seed);
-    this.caveNoise1 = createNoise2D(() => this.seed * 2);
-    this.caveNoise2 = createNoise2D(() => this.seed * 3);
-    this.biomeNoise = createNoise2D(() => this.seed * 4);
-    this.detailNoise = createNoise2D(() => this.seed * 5);
-    this.oreNoise = createNoise2D(() => this.seed * 6);
+    // Create multiple noise functions with different seeds
+    this.surfaceNoise = createNoise2D(() => this.random.next());
+    this.caveNoise1 = createNoise2D(() => this.random.next());
+    this.caveNoise2 = createNoise2D(() => this.random.next());
+    this.biomeNoise = createNoise2D(() => this.random.next());
+    this.detailNoise = createNoise2D(() => this.random.next());
+    this.oreNoise = createNoise2D(() => this.random.next());
   }
   
   // Define biome regions (Terraria-style layout)
@@ -236,8 +249,8 @@ export class WorldGenerator {
         const { y: surfaceY, biome, waterLevel } = surfaceHeights[x];
         const depth = y - surfaceY;
         
-        // Add noise-based variation to depth boundaries
-        const depthVariation = this.detailNoise(x * 0.03, y * 0.03) * 20;
+        // Use smoother, larger-scale noise for depth variation
+        const depthVariation = this.detailNoise(x * 0.015, y * 0.015) * 15;
         const variedDepth = depth + depthVariation;
         
         let material = 'air';
@@ -250,11 +263,13 @@ export class WorldGenerator {
             material = 'air';
           }
         } else {
-          // Underground material with varied transitions
-          const surfaceNoise = this.detailNoise(x * 0.1, y * 0.1);
+          // Underground material with smoother transitions
+          // Use larger-scale noise to reduce checkerboarding
+          const surfaceNoise = this.detailNoise(x * 0.05, y * 0.05);
+          const biomeNoise = this.biomeNoise(x * 0.02, y * 0.02);
           
-          if (variedDepth < 3 + surfaceNoise * 3) {
-            // Surface layer with noise
+          if (variedDepth < 3 + surfaceNoise * 2) {
+            // Surface layer
             if (biome === 'ocean') {
               material = 'sand';
             } else if (biome === 'desert') {
@@ -264,25 +279,25 @@ export class WorldGenerator {
             } else {
               material = 'grass';
             }
-          } else if (variedDepth < 8 + surfaceNoise * 5) {
+          } else if (variedDepth < 8 + surfaceNoise * 4) {
             // Sub-surface with gradual transition
             if (biome === 'desert' || biome === 'ocean') {
               material = 'sand';
             } else if (biome === 'snow') {
-              material = surfaceNoise > 0 ? 'snow' : 'dirt';
+              material = biomeNoise > 0.2 ? 'snow' : 'dirt';
             } else {
               material = 'dirt';
             }
-          } else if (variedDepth < stoneDepth + surfaceNoise * 15) {
-            // Underground biome layer with more variation
+          } else if (variedDepth < stoneDepth + biomeNoise * 12) {
+            // Underground transition zone - use biome noise for larger patches
             if (biome === 'desert') {
-              material = surfaceNoise > 0.2 ? 'sand' : 'stone';
+              material = biomeNoise > 0.3 ? 'sand' : 'stone';
             } else if (biome === 'snow') {
-              material = surfaceNoise > 0.3 ? 'snow' : 'stone';
+              material = biomeNoise > 0.4 ? 'snow' : 'stone';
             } else {
-              material = surfaceNoise > 0.6 ? 'dirt' : 'stone';
+              material = biomeNoise > 0.5 ? 'dirt' : 'stone';
             }
-          } else if (variedDepth < deepStoneDepth + surfaceNoise * 20) {
+          } else if (variedDepth < deepStoneDepth + surfaceNoise * 15) {
             material = 'stone';
           } else {
             material = 'deepstone';
@@ -300,15 +315,18 @@ export class WorldGenerator {
   // Refine ocean edges with beach tapering
   refineOceanEdges(materialMap, surfaceHeights) {
     const oceanWidth = Math.floor(this.width * 0.15);
-    const beachWidth = 25; // Width of beach transition zone
+    const beachWidth = 25;
     
     for (let x = 0; x < this.width; x++) {
       const { y: surfaceY, biome } = surfaceHeights[x];
       
+      // Use noise for natural beach variation
+      const beachNoise = this.detailNoise(x * 0.1, surfaceY * 0.1);
+      
       // Left ocean edge
       if (x >= oceanWidth - beachWidth && x < oceanWidth + 5) {
         const distFromEdge = x - (oceanWidth - beachWidth);
-        const beachDepth = Math.floor(8 * (1 - distFromEdge / beachWidth));
+        const beachDepth = Math.floor((8 + beachNoise * 3) * (1 - distFromEdge / beachWidth));
         
         for (let y = surfaceY; y < surfaceY + Math.max(beachDepth, 3); y++) {
           if (y >= 0 && y < this.height && materialMap[y][x] !== 'air' && materialMap[y][x] !== 'water') {
@@ -321,7 +339,7 @@ export class WorldGenerator {
       const rightOceanStart = this.width - oceanWidth;
       if (x >= rightOceanStart - 5 && x < rightOceanStart + beachWidth) {
         const distFromEdge = (rightOceanStart + beachWidth) - x;
-        const beachDepth = Math.floor(8 * (1 - distFromEdge / beachWidth));
+        const beachDepth = Math.floor((8 + beachNoise * 3) * (1 - distFromEdge / beachWidth));
         
         for (let y = surfaceY; y < surfaceY + Math.max(beachDepth, 3); y++) {
           if (y >= 0 && y < this.height && materialMap[y][x] !== 'air' && materialMap[y][x] !== 'water') {
@@ -336,7 +354,7 @@ export class WorldGenerator {
   
   // Blend surface geology between biomes
   refineSurfaceTransitions(materialMap, surfaceHeights) {
-    const blendWidth = 30; // Width of transition zones between biomes
+    const blendWidth = 30;
     
     for (let x = 1; x < this.width - 1; x++) {
       const { y: surfaceY, biome } = surfaceHeights[x];
@@ -345,22 +363,25 @@ export class WorldGenerator {
       
       // Detect biome boundaries
       if (biome !== prevBiome || biome !== nextBiome) {
-        // In transition zone
         const transitionDepth = 15;
+        
+        // Use noise for smoother transitions
+        const transitionNoise = this.detailNoise(x * 0.08, surfaceY * 0.08);
         
         for (let y = surfaceY; y < surfaceY + transitionDepth; y++) {
           if (y >= 0 && y < this.height) {
             const current = materialMap[y][x];
+            const depthFactor = (y - surfaceY) / transitionDepth;
             
-            // Blend materials at boundaries
+            // Blend materials at boundaries using noise instead of random
             if (current === 'grass' && (prevBiome === 'desert' || nextBiome === 'desert')) {
-              if (Math.random() < 0.3) materialMap[y][x] = 'sand';
+              if (transitionNoise > 0.5 - depthFactor * 0.3) materialMap[y][x] = 'sand';
             } else if (current === 'grass' && (prevBiome === 'snow' || nextBiome === 'snow')) {
-              if (Math.random() < 0.2) materialMap[y][x] = 'snow';
+              if (transitionNoise > 0.6 - depthFactor * 0.2) materialMap[y][x] = 'snow';
             } else if (current === 'sand' && (prevBiome === 'forest' || nextBiome === 'forest')) {
-              if (Math.random() < 0.25) materialMap[y][x] = 'dirt';
+              if (transitionNoise > 0.55 - depthFactor * 0.25) materialMap[y][x] = 'dirt';
             } else if (current === 'snow' && (prevBiome === 'forest' || nextBiome === 'forest')) {
-              if (Math.random() < 0.3) materialMap[y][x] = 'grass';
+              if (transitionNoise > 0.5 - depthFactor * 0.3) materialMap[y][x] = 'grass';
             }
           }
         }
