@@ -54,13 +54,6 @@ export class InputManager {
         if (this.wm.uiManager.inventoryOpen) {
           this.wm.uiManager.closeInventory();
         }
-        if (this.wm.uiManager.magicBagOpen) {
-          this.wm.uiManager.closeMagicBag();
-        }
-      }
-      
-      if (e.key === 'b' || e.key === 'B') {
-        this.wm.uiManager.toggleMagicBag();
       }
     });
     

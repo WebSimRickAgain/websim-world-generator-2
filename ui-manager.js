@@ -4,19 +4,62 @@ export class UIManager {
     this.player = player;
     this.magicBag = magicBag;
     this.inventoryOpen = false;
-    this.magicBagOpen = false;
     
     // Bounds for click detection
     this.inventoryButtonBounds = null;
-    this.magicBagButtonBounds = null;
     this.inventoryPanelBounds = null;
-    this.magicBagPanelBounds = null;
     this.inventorySlotBounds = null;
     this.hotbarSlotBounds = null;
-    this.bagSlotBounds = null;
+    this.bagAreaBounds = null;
     this.heatButtonBounds = null;
     this.coolButtonBounds = null;
-    this.pourButtonBounds = null;
+    
+    // Bag simulation
+    this.bagWidth = 60;
+    this.bagHeight = 80;
+    this.bagPixels = Array(this.bagHeight).fill(0).map(() => Array(this.bagWidth).fill(null));
+    this.updateBagSimulation();
+  }
+  
+  updateBagSimulation() {
+    // Clear bag
+    this.bagPixels = Array(this.bagHeight).fill(0).map(() => Array(this.bagWidth).fill(null));
+    
+    // Get all materials and their counts
+    const materials = Object.keys(this.magicBag.materials).filter(m => this.magicBag.materials[m] > 0);
+    
+    // Fill from bottom up
+    let currentY = this.bagHeight - 1;
+    let currentX = 0;
+    
+    for (const material of materials) {
+      let count = this.magicBag.materials[material];
+      
+      while (count > 0 && currentY >= 0) {
+        if (currentX >= this.bagWidth) {
+          currentX = 0;
+          currentY--;
+          if (currentY < 0) break;
+        }
+        
+        this.bagPixels[currentY][currentX] = material;
+        currentX++;
+        count--;
+      }
+    }
+    
+    // Simple falling physics - particles settle
+    for (let iteration = 0; iteration < 3; iteration++) {
+      for (let y = this.bagHeight - 2; y >= 0; y--) {
+        for (let x = 0; x < this.bagWidth; x++) {
+          if (this.bagPixels[y][x] !== null && this.bagPixels[y + 1][x] === null) {
+            // Fall down
+            this.bagPixels[y + 1][x] = this.bagPixels[y][x];
+            this.bagPixels[y][x] = null;
+          }
+        }
+      }
+    }
   }
   
   handleInventorySlotClick(slotIndex) {
@@ -59,14 +102,7 @@ export class UIManager {
   toggleInventory() {
     this.inventoryOpen = !this.inventoryOpen;
     if (this.inventoryOpen) {
-      this.magicBagOpen = false;
-    }
-  }
-  
-  toggleMagicBag() {
-    this.magicBagOpen = !this.magicBagOpen;
-    if (this.magicBagOpen) {
-      this.inventoryOpen = false;
+      this.updateBagSimulation();
     }
   }
   
@@ -74,48 +110,17 @@ export class UIManager {
     this.inventoryOpen = false;
   }
   
-  closeMagicBag() {
-    this.magicBagOpen = false;
-  }
-  
-  handleMagicBagSlotClick(slotIndex) {
-    const materials = Object.keys(this.magicBag.materials).filter(m => this.magicBag.materials[m] > 0);
-    if (slotIndex < materials.length) {
-      const material = materials[slotIndex];
-      const count = this.magicBag.materials[material];
-      
-      // Try to move to hotbar
-      for (let i = 0; i < 10; i++) {
-        if (this.player.hotbar[i] && this.player.hotbar[i].material === material) {
-          const space = 99 - this.player.hotbar[i].count;
-          if (space > 0) {
-            const toMove = Math.min(count, space);
-            this.player.hotbar[i].count += toMove;
-            this.magicBag.removeMaterial(material, toMove);
-            return;
-          }
-        }
+  handleBagAreaClick() {
+    // Get material from selected hotbar slot
+    const selectedItem = this.player.hotbar[this.player.selectedSlot];
+    if (selectedItem && selectedItem.count > 0) {
+      const amount = Math.min(selectedItem.count, 10); // Add 10 at a time
+      this.magicBag.addMaterial(selectedItem.material, amount);
+      selectedItem.count -= amount;
+      if (selectedItem.count <= 0) {
+        this.player.hotbar[this.player.selectedSlot] = null;
       }
-      
-      for (let i = 0; i < 10; i++) {
-        if (!this.player.hotbar[i]) {
-          const toMove = Math.min(count, 99);
-          this.player.hotbar[i] = { material, count: toMove };
-          this.magicBag.removeMaterial(material, toMove);
-          return;
-        }
-      }
-    }
-  }
-  
-  handleInventoryToBagClick(slotIndex) {
-    const materials = Object.keys(this.player.inventory).filter(m => this.player.inventory[m] > 0);
-    if (slotIndex < materials.length) {
-      const material = materials[slotIndex];
-      const count = this.player.inventory[material];
-      
-      this.magicBag.addMaterial(material, count);
-      delete this.player.inventory[material];
+      this.updateBagSimulation();
     }
   }
 
@@ -129,17 +134,36 @@ export class UIManager {
       }
     }
     
-    // Check magic bag button
-    if (this.magicBagButtonBounds) {
-      const btn = this.magicBagButtonBounds;
-      if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
-        this.toggleMagicBag();
-        return true;
-      }
-    }
-    
     // Check inventory panel clicks
     if (this.inventoryOpen) {
+      // Check bag area
+      if (this.bagAreaBounds) {
+        const bag = this.bagAreaBounds;
+        if (px >= bag.x && px <= bag.x + bag.width && py >= bag.y && py <= bag.y + bag.height) {
+          this.handleBagAreaClick();
+          return true;
+        }
+      }
+      
+      // Check heat/cool buttons
+      if (this.heatButtonBounds) {
+        const btn = this.heatButtonBounds;
+        if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
+          this.magicBag.heat(100);
+          this.updateBagSimulation();
+          return true;
+        }
+      }
+      
+      if (this.coolButtonBounds) {
+        const btn = this.coolButtonBounds;
+        if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
+          this.magicBag.cool(100);
+          this.updateBagSimulation();
+          return true;
+        }
+      }
+      
       if (this.inventorySlotBounds) {
         for (let i = 0; i < this.inventorySlotBounds.length; i++) {
           const slot = this.inventorySlotBounds[i];
@@ -151,42 +175,6 @@ export class UIManager {
       }
       if (this.inventoryPanelBounds) {
         const pb = this.inventoryPanelBounds;
-        if (px >= pb.x && px <= pb.x + pb.width && py >= pb.y && py <= pb.y + pb.height) {
-          return true;
-        }
-      }
-    }
-    
-    // Check magic bag panel clicks
-    if (this.magicBagOpen) {
-      if (this.heatButtonBounds) {
-        const btn = this.heatButtonBounds;
-        if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
-          this.magicBag.heat(100);
-          return true;
-        }
-      }
-      
-      if (this.coolButtonBounds) {
-        const btn = this.coolButtonBounds;
-        if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
-          this.magicBag.cool(100);
-          return true;
-        }
-      }
-      
-      if (this.bagSlotBounds) {
-        for (let i = 0; i < this.bagSlotBounds.length; i++) {
-          const slot = this.bagSlotBounds[i];
-          if (px >= slot.x && px <= slot.x + slot.width && py >= slot.y && py <= slot.y + slot.height) {
-            this.handleMagicBagSlotClick(i);
-            return true;
-          }
-        }
-      }
-      
-      if (this.magicBagPanelBounds) {
-        const pb = this.magicBagPanelBounds;
         if (px >= pb.x && px <= pb.x + pb.width && py >= pb.y && py <= pb.y + pb.height) {
           return true;
         }
@@ -232,22 +220,6 @@ export class UIManager {
     
     this.inventoryButtonBounds = { x: margin, y: margin, width: btnSize, height: btnSize };
     
-    // Magic bag button (to the right)
-    const bagX = margin + btnSize + 10;
-    ctx.fillStyle = this.magicBagOpen ? 'rgba(100, 100, 100, 0.9)' : 'rgba(60, 60, 60, 0.8)';
-    ctx.fillRect(bagX, margin, btnSize, btnSize);
-    
-    ctx.strokeStyle = this.magicBagOpen ? '#fff' : '#888';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bagX, margin, btnSize, btnSize);
-    
-    // Bag icon (simple pouch shape)
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(bagX + 12, margin + 12, 16, 16);
-    ctx.fillRect(bagX + 15, margin + 8, 10, 6);
-    
-    this.magicBagButtonBounds = { x: bagX, y: margin, width: btnSize, height: btnSize };
-    
     ctx.restore();
   }
   
@@ -255,17 +227,24 @@ export class UIManager {
     const ctx = this.canvas.getContext('2d');
     ctx.save();
     
+    // Import getMaterial for rendering bag pixels
+    import('./biome-system.js').then(module => {
+      this.getMaterial = module.getMaterial;
+    });
+    
     // Scale panel for smaller screens
     const maxWidth = this.canvas.width - 20;
     const maxHeight = this.canvas.height - 20;
-    const cols = 8;
+    const cols = 6; // Reduced to make room for bag
     const rows = 5;
     const baseSpacing = 5;
     
     let slotSize = 45;
     let spacing = baseSpacing;
-    let panelWidth = slotSize * cols + spacing * (cols - 1) + 30;
-    let panelHeight = slotSize * rows + spacing * (rows - 1) + 80;
+    let bagDisplayWidth = 120;
+    let bagDisplayHeight = 160;
+    let panelWidth = slotSize * cols + spacing * (cols - 1) + bagDisplayWidth + 60;
+    let panelHeight = Math.max(slotSize * rows + spacing * (rows - 1) + 80, bagDisplayHeight + 120);
     
     if (panelWidth > maxWidth || panelHeight > maxHeight) {
       const scaleX = maxWidth / panelWidth;
@@ -274,8 +253,10 @@ export class UIManager {
       
       slotSize *= scale;
       spacing *= scale;
-      panelWidth = slotSize * cols + spacing * (cols - 1) + 30 * scale;
-      panelHeight = slotSize * rows + spacing * (rows - 1) + 80 * scale;
+      bagDisplayWidth *= scale;
+      bagDisplayHeight *= scale;
+      panelWidth = slotSize * cols + spacing * (cols - 1) + bagDisplayWidth + 60 * scale;
+      panelHeight = Math.max(slotSize * rows + spacing * (rows - 1) + 80 * scale, bagDisplayHeight + 120 * scale);
     }
     
     const panelX = (this.canvas.width - panelWidth) / 2;
@@ -295,21 +276,21 @@ export class UIManager {
     // Title
     ctx.fillStyle = '#fff';
     ctx.font = `bold ${Math.max(12, 16 * (slotSize/45))}px monospace`;
-    ctx.fillText('Inventory', panelX + 15 * (slotSize/45), panelY + 25 * (slotSize/45));
+    ctx.fillText('Inventory', panelX + 15, panelY + 25);
     
     // Close hint
     ctx.font = `${Math.max(9, 12 * (slotSize/45))}px monospace`;
     ctx.fillStyle = '#aaa';
-    ctx.fillText('Press Tab or Esc to close', panelX + 15 * (slotSize/45), panelY + 45 * (slotSize/45));
+    ctx.fillText('Press Tab or Esc to close', panelX + 15, panelY + 45);
     
-    // Render inventory grid
-    const startX = panelX + 15 * (slotSize/45);
-    const startY = panelY + 60 * (slotSize/45);
+    // Render inventory grid (left side)
+    const startX = panelX + 15;
+    const startY = panelY + 60;
     
     const materials = Object.keys(this.player.inventory).filter(m => this.player.inventory[m] > 0);
     this.inventorySlotBounds = [];
     
-    for (let i = 0; i < 40; i++) { // 5 rows x 8 cols = 40 slots
+    for (let i = 0; i < 30; i++) { // 5 rows x 6 cols = 30 slots
       const row = Math.floor(i / cols);
       const col = i % cols;
       const x = startX + col * (slotSize + spacing);
@@ -335,11 +316,107 @@ export class UIManager {
         ctx.fillText(material, x + (slotSize - textWidth) / 2, y + slotSize * 0.45);
         
         ctx.font = `bold ${Math.max(9, 12 * (slotSize/45))}px monospace`;
-        ctx.fillText(`×${count}`, x + 5 * (slotSize/45), y + slotSize * 0.85);
+        ctx.fillText(`×${count}`, x + 5, y + slotSize * 0.85);
         
         this.inventorySlotBounds.push({ x, y, width: slotSize, height: slotSize });
       }
     }
+    
+    // Render Magic Bag (right side)
+    const bagX = startX + cols * (slotSize + spacing) + 20;
+    const bagY = startY;
+    
+    // Bag title
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${Math.max(11, 14 * (slotSize/45))}px monospace`;
+    ctx.fillText('Magic Bag', bagX, bagY - 10);
+    
+    // Temperature
+    ctx.font = `${Math.max(9, 11 * (slotSize/45))}px monospace`;
+    ctx.fillStyle = this.magicBag.temperature > 100 ? '#ff6666' : this.magicBag.temperature < 0 ? '#6666ff' : '#aaa';
+    ctx.fillText(`${Math.round(this.magicBag.temperature)}°C`, bagX, bagY + 10);
+    
+    // Heat/Cool buttons
+    const btnWidth = 50;
+    const btnHeight = 20;
+    const btnY = bagY + 20;
+    
+    ctx.fillStyle = 'rgba(200, 100, 100, 0.8)';
+    ctx.fillRect(bagX, btnY, btnWidth, btnHeight);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bagX, btnY, btnWidth, btnHeight);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${Math.max(8, 10 * (slotSize/45))}px monospace`;
+    ctx.fillText('Heat', bagX + 10, btnY + 14);
+    this.heatButtonBounds = { x: bagX, y: btnY, width: btnWidth, height: btnHeight };
+    
+    ctx.fillStyle = 'rgba(100, 100, 200, 0.8)';
+    ctx.fillRect(bagX + btnWidth + 5, btnY, btnWidth, btnHeight);
+    ctx.strokeStyle = '#fff';
+    ctx.strokeRect(bagX + btnWidth + 5, btnY, btnWidth, btnHeight);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Cool', bagX + btnWidth + 15, btnY + 14);
+    this.coolButtonBounds = { x: bagX + btnWidth + 5, y: btnY, width: btnWidth, height: btnHeight };
+    
+    // Bag visualization
+    const bagVisY = btnY + 35;
+    
+    // Bag background
+    ctx.fillStyle = 'rgba(60, 50, 40, 0.9)';
+    ctx.fillRect(bagX, bagVisY, bagDisplayWidth, bagDisplayHeight);
+    
+    // Bag border
+    ctx.strokeStyle = '#888';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bagX, bagVisY, bagDisplayWidth, bagDisplayHeight);
+    
+    this.bagAreaBounds = { x: bagX, y: bagVisY, width: bagDisplayWidth, height: bagDisplayHeight };
+    
+    // Render bag pixels
+    const pixelWidth = bagDisplayWidth / this.bagWidth;
+    const pixelHeight = bagDisplayHeight / this.bagHeight;
+    
+    for (let y = 0; y < this.bagHeight; y++) {
+      for (let x = 0; x < this.bagWidth; x++) {
+        const material = this.bagPixels[y][x];
+        if (material) {
+          // Get material color dynamically if available
+          let color = [150, 150, 150]; // Default gray
+          if (this.getMaterial) {
+            const mat = this.getMaterial(material);
+            color = mat.color;
+          } else {
+            // Fallback colors for common materials
+            const fallbackColors = {
+              dirt: [139, 90, 43],
+              stone: [128, 128, 128],
+              sand: [244, 164, 96],
+              water: [65, 105, 225],
+              wood: [101, 67, 33],
+              coal: [40, 40, 40],
+              iron: [192, 192, 192],
+              gold: [255, 215, 0]
+            };
+            color = fallbackColors[material] || [150, 150, 150];
+          }
+          
+          ctx.fillStyle = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
+          ctx.fillRect(
+            bagX + x * pixelWidth,
+            bagVisY + y * pixelHeight,
+            Math.ceil(pixelWidth),
+            Math.ceil(pixelHeight)
+          );
+        }
+      }
+    }
+    
+    // Hint text
+    ctx.fillStyle = '#aaa';
+    ctx.font = `${Math.max(8, 10 * (slotSize/45))}px monospace`;
+    ctx.fillText('Click to add selected', bagX, bagVisY + bagDisplayHeight + 20);
+    ctx.fillText('hotbar item to bag', bagX, bagVisY + bagDisplayHeight + 35);
     
     ctx.restore();
   }
@@ -414,125 +491,13 @@ export class UIManager {
     ctx.restore();
   }
   
-  renderMagicBagPanel() {
-    const ctx = this.canvas.getContext('2d');
-    ctx.save();
-    
-    const maxWidth = this.canvas.width - 20;
-    const maxHeight = this.canvas.height - 20;
-    const cols = 6;
-    const rows = 4;
-    
-    let slotSize = 45;
-    let spacing = 5;
-    let panelWidth = slotSize * cols + spacing * (cols - 1) + 30;
-    let panelHeight = slotSize * rows + spacing * (rows - 1) + 120;
-    
-    if (panelWidth > maxWidth || panelHeight > maxHeight) {
-      const scaleX = maxWidth / panelWidth;
-      const scaleY = maxHeight / panelHeight;
-      const scale = Math.min(scaleX, scaleY, 1);
-      
-      slotSize *= scale;
-      spacing *= scale;
-      panelWidth = slotSize * cols + spacing * (cols - 1) + 30 * scale;
-      panelHeight = slotSize * rows + spacing * (rows - 1) + 120 * scale;
-    }
-    
-    const panelX = (this.canvas.width - panelWidth) / 2;
-    const panelY = (this.canvas.height - panelHeight) / 2;
-    
-    this.magicBagPanelBounds = { x: panelX, y: panelY, width: panelWidth, height: panelHeight };
-    
-    // Panel background
-    ctx.fillStyle = 'rgba(40, 40, 40, 0.95)';
-    ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
-    
-    ctx.strokeStyle = '#888';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
-    
-    // Title
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${Math.max(12, 16 * (slotSize/45))}px monospace`;
-    ctx.fillText('Magic Bag', panelX + 15, panelY + 25);
-    
-    // Temperature display
-    ctx.font = `${Math.max(10, 12 * (slotSize/45))}px monospace`;
-    ctx.fillStyle = this.magicBag.temperature > 100 ? '#ff6666' : this.magicBag.temperature < 0 ? '#6666ff' : '#aaa';
-    ctx.fillText(`Temp: ${Math.round(this.magicBag.temperature)}°C`, panelX + 15, panelY + 45);
-    
-    // Heat/Cool buttons
-    const btnWidth = 60 * (slotSize/45);
-    const btnHeight = 25 * (slotSize/45);
-    const btnY = panelY + 55;
-    
-    ctx.fillStyle = 'rgba(200, 100, 100, 0.8)';
-    ctx.fillRect(panelX + 15, btnY, btnWidth, btnHeight);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(panelX + 15, btnY, btnWidth, btnHeight);
-    ctx.fillStyle = '#fff';
-    ctx.font = `${Math.max(9, 11 * (slotSize/45))}px monospace`;
-    ctx.fillText('Heat', panelX + 25, btnY + 17);
-    this.heatButtonBounds = { x: panelX + 15, y: btnY, width: btnWidth, height: btnHeight };
-    
-    ctx.fillStyle = 'rgba(100, 100, 200, 0.8)';
-    ctx.fillRect(panelX + 85, btnY, btnWidth, btnHeight);
-    ctx.strokeStyle = '#fff';
-    ctx.strokeRect(panelX + 85, btnY, btnWidth, btnHeight);
-    ctx.fillStyle = '#fff';
-    ctx.fillText('Cool', panelX + 95, btnY + 17);
-    this.coolButtonBounds = { x: panelX + 85, y: btnY, width: btnWidth, height: btnHeight };
-    
-    // Material slots
-    const startX = panelX + 15;
-    const startY = panelY + 95;
-    
-    const materials = Object.keys(this.magicBag.materials).filter(m => this.magicBag.materials[m] > 0);
-    this.bagSlotBounds = [];
-    
-    for (let i = 0; i < 24; i++) {
-      const row = Math.floor(i / cols);
-      const col = i % cols;
-      const x = startX + col * (slotSize + spacing);
-      const y = startY + row * (slotSize + spacing);
-      
-      ctx.fillStyle = 'rgba(80, 80, 80, 0.6)';
-      ctx.fillRect(x, y, slotSize, slotSize);
-      
-      ctx.strokeStyle = '#555';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, y, slotSize, slotSize);
-      
-      if (i < materials.length) {
-        const material = materials[i];
-        const count = this.magicBag.materials[material];
-        
-        ctx.fillStyle = '#fff';
-        ctx.font = `${Math.max(8, 10 * (slotSize/45))}px monospace`;
-        const textWidth = ctx.measureText(material).width;
-        ctx.fillText(material, x + (slotSize - textWidth) / 2, y + slotSize * 0.45);
-        
-        ctx.font = `bold ${Math.max(9, 12 * (slotSize/45))}px monospace`;
-        ctx.fillText(`×${count}`, x + 5, y + slotSize * 0.85);
-        
-        this.bagSlotBounds.push({ x, y, width: slotSize, height: slotSize });
-      }
-    }
-    
-    ctx.restore();
-  }
+
 
   render() {
     this.renderHotbar();
     
     if (this.inventoryOpen) {
       this.renderInventoryPanel();
-    }
-    
-    if (this.magicBagOpen) {
-      this.renderMagicBagPanel();
     }
     
     this.renderInventoryButton();
