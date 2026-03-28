@@ -48,7 +48,7 @@ export class CrateManager {
             
             if (hasGround) {
               // Random tool type
-              const tools = ['shovel', 'pickaxe', 'axe'];
+              const tools = ['shovel', 'pickaxe', 'axe', 'bucket'];
               const tool = tools[Math.floor(Math.random() * tools.length)];
               
               this.crates.push({
@@ -57,7 +57,7 @@ export class CrateManager {
                 width: 8,
                 height: 8,
                 tool: tool,
-                hasBomb: true // Always has a bomb
+                hasBomb: Math.random() < 0.8 // 80% chance of bomb
               });
             }
           }

@@ -245,6 +245,18 @@ export class Player {
         actionType: 'brush',
         placesBlock: 'glass',
         brushSize: 1
+      },
+      bucket: {
+        actionType: 'mine',
+        radius: 0,
+        speedMultiplier: 1,
+        materials: [],
+        speedStat: 'miningSpeed'
+      },
+      grassSeed: {
+        actionType: 'brush',
+        placesBlock: 'grassSeed',
+        brushSize: 1
       }
     };
     

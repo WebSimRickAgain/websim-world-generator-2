@@ -288,6 +288,24 @@ export const MATERIALS = {
     hardness: 1,
     destructible: true,
     falling: false
+  },
+  bucket: {
+    name: 'Bucket',
+    color: [180, 180, 180],
+    solid: true,
+    id: 'bucket',
+    hardness: 2,
+    destructible: true,
+    falling: true
+  },
+  grassSeed: {
+    name: 'Grass Seed',
+    color: [100, 200, 100],
+    solid: true,
+    id: 'grassSeed',
+    hardness: 0.1,
+    destructible: true,
+    falling: true
   }
 };
 

@@ -8,9 +8,11 @@ import { WorldRenderer } from './world-render.js';
 import { InputManager } from './input-manager.js';
 import { ProjectileManager } from './projectile-manager.js';
 import { CrateManager } from './crate-manager.js';
+import { MagicBag } from './magic-bag.js';
 
 class WorldManager {
   constructor() {
+    this.magicBag = new MagicBag();
     this.worldWidth = 4000;
     this.worldHeight = 1200;
     
@@ -116,7 +118,7 @@ class WorldManager {
     this.temperatureMap = Array(this.worldHeight).fill(0).map(() => Array(this.worldWidth).fill(20)); // Ambient 20°C
     
     // Create UI manager
-    this.uiManager = new UIManager(this.canvas, this.player);
+    this.uiManager = new UIManager(this.canvas, this.player, this.magicBag);
     
     // Create game loop
     this.gameLoop = new GameLoop(this);
@@ -124,8 +126,9 @@ class WorldManager {
     // Initialize fire system reference (needed for placing fire)
     this.fireSystem = this.gameLoop.fireSystem;
     
-    // Give player starting items including torch
+    // Give player starting items including torch and bucket
     this.player.addToInventory('torch', 5);
+    this.player.addToInventory('bucket', 1);
     
     // Setup mobile controls if on mobile
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
