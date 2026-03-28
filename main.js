@@ -413,15 +413,9 @@ class WorldManager {
     await this.worldRenderer.renderBaseLayer(caveLayer, surfaceHeights);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 3.5: Fill underground caves with water
-    this.statusEl.textContent = 'Pass 3.5: Flooding caves...';
-    const waterFilledLayer = generator.fillUndergroundWater(caveLayer, surfaceHeights);
-    await this.worldRenderer.renderBaseLayer(waterFilledLayer, surfaceHeights);
-    await new Promise(resolve => setTimeout(resolve, 150));
-    
     // Layer 4: Materials
     this.statusEl.textContent = 'Pass 4: Material layers...';
-    let materialMap = generator.generateMaterialMap(waterFilledLayer, surfaceHeights);
+    let materialMap = generator.generateMaterialMap(caveLayer, surfaceHeights);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
@@ -443,15 +437,30 @@ class WorldManager {
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 8: Plants and trees
-    this.statusEl.textContent = 'Pass 8: Growing plants...';
+    // Layer 8: Add water to ocean surfaces AFTER caves
+    this.statusEl.textContent = 'Pass 8: Filling oceans...';
+    for (let x = 0; x < this.worldWidth; x++) {
+      const { y: surfaceY, biome, waterLevel } = surfaceHeights[x];
+      if (biome === 'ocean') {
+        for (let y = waterLevel; y < surfaceY; y++) {
+          if (materialMap[y][x] === 'air') {
+            materialMap[y][x] = 'water';
+          }
+        }
+      }
+    }
+    await this.worldRenderer.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
+    // Layer 9: Plants and trees (AFTER water)
+    this.statusEl.textContent = 'Pass 9: Growing plants...';
     materialMap = generator.generatePlants(materialMap, surfaceHeights);
     this.materialMap = materialMap;
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 9: Spawn crates
-    this.statusEl.textContent = 'Pass 9: Placing crates...';
+    // Layer 10: Spawn crates
+    this.statusEl.textContent = 'Pass 10: Placing crates...';
     this.crates = this.spawnCrates(materialMap);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
