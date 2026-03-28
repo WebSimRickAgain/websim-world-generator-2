@@ -401,13 +401,13 @@ export class WorldGenerator {
         this.placeTree(plantMap, x, surfaceY, biome);
       }
       
-      // Ferns on stone
-      if (surfaceMat === 'stone' && Math.random() < 0.05) {
+      // Ferns on stone - much more common
+      if (surfaceMat === 'stone' && Math.random() < 0.15) {
         this.placeFern(plantMap, x, surfaceY);
       }
       
-      // Small plants on grass
-      if (surfaceMat === 'grass' && Math.random() < 0.08) {
+      // Small plants on grass - much more common
+      if (surfaceMat === 'grass' && Math.random() < 0.25) {
         this.placeFern(plantMap, x, surfaceY);
       }
     }
@@ -417,19 +417,23 @@ export class WorldGenerator {
   
   // Place a procedural tree
   placeTree(map, x, baseY, biome) {
-    // Tree parameters - doubled size
-    const trunkHeight = 16 + Math.floor(Math.random() * 12);
+    // Tree parameters - doubled height, 3-pixel wide trunk
+    const trunkHeight = 32 + Math.floor(Math.random() * 24);
     const canopyRadius = 6 + Math.floor(Math.random() * 4);
+    const trunkWidth = 3;
     
     // Check if there's space
     if (baseY - trunkHeight - canopyRadius < 0) return;
+    if (x - 1 < 0 || x + 1 >= this.width) return;
     if (x - canopyRadius < 0 || x + canopyRadius >= this.width) return;
     
-    // Place trunk
+    // Place trunk (3 pixels wide)
     for (let dy = 0; dy < trunkHeight; dy++) {
       const ty = baseY - dy;
       if (ty >= 0 && ty < this.height) {
+        map[ty][x - 1] = 'wood';
         map[ty][x] = 'wood';
+        map[ty][x + 1] = 'wood';
       }
     }
     

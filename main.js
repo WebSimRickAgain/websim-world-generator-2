@@ -8,8 +8,8 @@ import { WorldRenderer } from './world-render.js';
 
 class WorldManager {
   constructor() {
-    this.worldWidth = 2000;
-    this.worldHeight = 600;
+    this.worldWidth = 4000;
+    this.worldHeight = 1200;
     
     this.canvas = document.getElementById('canvas');
     this.statusEl = document.getElementById('status');

@@ -179,8 +179,8 @@ export class Player {
     
     const material = worldMap[Math.floor(y)][Math.floor(x)];
     
-    // Air and water are not solid
-    return material !== 'air' && material !== 'water';
+    // Air, water, and fern are not solid for movement
+    return material !== 'air' && material !== 'water' && material !== 'fern';
   }
   
   getToolInfo(tool) {

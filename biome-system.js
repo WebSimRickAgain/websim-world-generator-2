@@ -277,7 +277,8 @@ export const MATERIALS = {
     hardness: 0.1,
     destructible: true,
     falling: false,
-    flammable: true
+    flammable: true,
+    blocksMovement: false
   }
 };
 
@@ -289,8 +290,8 @@ export const MATERIAL_TEMPERATURES = {
   stone: { meltPoint: 1800, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
   coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 },
   water: { freezePoint: 0, freezesTo: 'ice' },
-  ice: { meltPoint: 5, meltsTo: 'water' },
-  snow: { meltPoint: 2, meltsTo: 'water' },
+  ice: { meltPoint: 0, meltsTo: 'water' },
+  snow: { meltPoint: 0, meltsTo: 'water' },
   mud: { bakePoint: 200, bakesTo: 'mudstone' }
 };
 
