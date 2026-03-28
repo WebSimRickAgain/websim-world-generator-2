@@ -7,6 +7,7 @@ export class MagicBag {
   
   initializeRecipes() {
     return [
+      // Existing recipes
       {
         inputs: { wood: 1, leaves: 1, fire: 1 },
         output: { torch: 1 }
@@ -47,6 +48,43 @@ export class MagicBag {
         inputs: { ice: 1 },
         output: { water: 1 },
         requiresTemp: 10
+      },
+      // Tool crafting recipes
+      {
+        inputs: { stone: 2, wood: 1, fern: 1 },
+        output: { pickaxe: 1 }
+      },
+      {
+        inputs: { stone: 2, wood: 1, grass: 1 },
+        output: { axe: 1 }
+      },
+      {
+        inputs: { stone: 1, wood: 1 },
+        output: { shovel: 1 }
+      },
+      {
+        inputs: { wood: 1 },
+        output: { plank: 2 }
+      },
+      {
+        inputs: { plank: 2, wood: 1 },
+        output: { bucket: 1 }
+      },
+      {
+        inputs: { coal: 1, wood: 1 },
+        output: { torch: 3 }
+      },
+      {
+        inputs: { ironIngot: 3, wood: 1 },
+        output: { pickaxe: 1 }
+      },
+      {
+        inputs: { ironIngot: 3, wood: 1, grass: 1 },
+        output: { axe: 1 }
+      },
+      {
+        inputs: { ironIngot: 2, wood: 1 },
+        output: { shovel: 1 }
       }
     ];
   }

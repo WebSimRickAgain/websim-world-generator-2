@@ -306,6 +306,16 @@ export const MATERIALS = {
     hardness: 0.1,
     destructible: true,
     falling: true
+  },
+  plank: {
+    name: 'Plank',
+    color: [150, 120, 80],
+    solid: true,
+    id: 'plank',
+    hardness: 1.5,
+    destructible: true,
+    falling: true,
+    flammable: true
   }
 };
 
@@ -330,7 +340,8 @@ export const FLAMMABLE_MATERIALS = {
   charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [], producesAsh: true, producesSmoke: true },
   wood: { ignitionTemp: 300, burnTime: 80, spreadsTo: ['wood', 'leaves'], producesAsh: true, producesSmoke: true },
   leaves: { ignitionTemp: 250, burnTime: 15, spreadsTo: ['leaves'], producesAsh: true, producesSmoke: true },
-  fern: { ignitionTemp: 280, burnTime: 10, spreadsTo: [], producesAsh: true, producesSmoke: true }
+  fern: { ignitionTemp: 280, burnTime: 10, spreadsTo: [], producesAsh: true, producesSmoke: true },
+  plank: { ignitionTemp: 300, burnTime: 60, spreadsTo: ['wood', 'plank'], producesAsh: true, producesSmoke: true }
 };
 
 // Biome requirements (for validation) - adjusted for structured generation

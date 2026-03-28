@@ -257,6 +257,11 @@ export class Player {
         actionType: 'brush',
         placesBlock: 'grassSeed',
         brushSize: 1
+      },
+      plank: {
+        actionType: 'brush',
+        placesBlock: 'plank',
+        brushSize: 1
       }
     };
     
