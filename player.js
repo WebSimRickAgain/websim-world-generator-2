@@ -338,7 +338,12 @@ export class Player {
       const material = worldMap[Math.floor(worldY)][Math.floor(worldX)];
       const matInfo = getMaterial(material);
       
-      if (matInfo.destructible) {
+      // Check if material is destructible OR if our tool specifically targets this material
+      const selectedItem = this.getSelectedItem();
+      const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
+      const toolTargetsMaterial = toolInfo && toolInfo.materials && toolInfo.materials.includes(material);
+      
+      if (matInfo.destructible || toolTargetsMaterial) {
         this.miningTarget = { x: worldX, y: worldY, actionType: 'mine' };
         this.miningProgress = 0;
       }

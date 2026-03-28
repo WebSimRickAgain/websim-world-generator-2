@@ -31,14 +31,16 @@ export class FireSystem {
       const newBurnTime = burnTime - 1;
       
       if (newBurnTime <= 0) {
-        // Fire burns out
-        this.wm.materialMap[y][x] = 'air';
+        // Fire burns out, leave ash or charcoal based on what was burning
+        const wasWood = Math.random() < 0.3; // Chance it was wood
+        this.wm.materialMap[y][x] = wasWood ? 'charcoal' : (Math.random() < 0.5 ? 'ash' : 'air');
         this.wm.temperatureMap[y][x] = 20;
+        this.wm.gameLoop.physics.markForPhysics(x, y);
         toRemove.push(key);
       } else {
         this.fireBlocks.set(key, newBurnTime);
         
-        // Try to spread fire and burn adjacent flammables
+        // Try to spread fire to adjacent flammables
         if (Math.random() < 0.15) {
           this.trySpreadFire(x, y);
         }
@@ -81,19 +83,13 @@ export class FireSystem {
           const neighborMat = this.wm.materialMap[ny][nx];
           const flammable = FLAMMABLE_MATERIALS[neighborMat];
           
-          if (flammable && Math.random() < 0.3) {
-            // Burn the material to ash/charcoal
-            if (neighborMat === 'wood') {
-              this.wm.materialMap[ny][nx] = 'charcoal';
-            } else if (flammable.producesAsh) {
-              this.wm.materialMap[ny][nx] = Math.random() < 0.7 ? 'ash' : 'air';
-              this.wm.gameLoop.physics.markForPhysics(nx, ny);
-            }
-            
-            // Check for air nearby to place fire
-            if (this.tryPlaceFireNearby(nx, ny, flammable.burnTime)) {
-              return;
-            }
+          if (flammable && Math.random() < 0.2) {
+            // Replace flammable material with fire
+            this.wm.materialMap[ny][nx] = 'fire';
+            this.fireBlocks.set(`${nx},${ny}`, flammable.burnTime);
+            this.wm.temperatureMap[ny][nx] = 1000;
+            this.wm.gameLoop.physics.markForPhysics(nx, ny);
+            return;
           }
         }
       }
