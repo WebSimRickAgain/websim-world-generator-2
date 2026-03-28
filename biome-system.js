@@ -214,7 +214,7 @@ export const MATERIALS = {
   leaves: {
     name: 'Leaves',
     color: [50, 150, 50],
-    solid: false,
+    solid: true,
     id: 'leaves',
     hardness: 0.2,
     destructible: true,

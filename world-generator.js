@@ -478,9 +478,9 @@ export class WorldGenerator {
   
   // Place a procedural tree
   placeTree(map, x, baseY, biome) {
-    // Tree parameters
-    const trunkHeight = 8 + Math.floor(Math.random() * 6);
-    const canopyRadius = 3 + Math.floor(Math.random() * 2);
+    // Tree parameters - doubled size
+    const trunkHeight = 16 + Math.floor(Math.random() * 12);
+    const canopyRadius = 6 + Math.floor(Math.random() * 4);
     
     // Check if there's space
     if (baseY - trunkHeight - canopyRadius < 0) return;
