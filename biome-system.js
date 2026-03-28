@@ -190,6 +190,54 @@ export const MATERIALS = {
     destructible: true,
     falling: true
   },
+  mud: {
+    name: 'Mud',
+    color: [101, 67, 33],
+    solid: true,
+    id: 'mud',
+    hardness: 0.8,
+    destructible: true,
+    falling: true,
+    waterContent: 0
+  },
+  mudstone: {
+    name: 'Mudstone',
+    color: [120, 80, 50],
+    solid: true,
+    id: 'mudstone',
+    hardness: 2.5,
+    destructible: true,
+    falling: false
+  },
+  ice: {
+    name: 'Ice',
+    color: [200, 230, 255],
+    solid: true,
+    id: 'ice',
+    hardness: 1.5,
+    destructible: true,
+    falling: false
+  },
+  smoke: {
+    name: 'Smoke',
+    color: [100, 100, 100],
+    solid: false,
+    id: 'smoke',
+    hardness: 0,
+    destructible: false,
+    falling: false,
+    rises: true,
+    lifetime: 40
+  },
+  ash: {
+    name: 'Ash',
+    color: [60, 60, 60],
+    solid: true,
+    id: 'ash',
+    hardness: 0.1,
+    destructible: true,
+    falling: true
+  },
   charcoal: {
     name: 'Charcoal',
     color: [30, 30, 30],
@@ -239,18 +287,22 @@ export const MATERIAL_TEMPERATURES = {
   gold: { meltPoint: 900, meltsTo: 'moltenGold', byproduct: 'slag', byproductChance: 0.2 },
   sand: { meltPoint: 1600, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
   stone: { meltPoint: 1800, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
-  coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 }
+  coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 },
+  water: { freezePoint: 0, freezesTo: 'ice' },
+  ice: { meltPoint: 5, meltsTo: 'water' },
+  snow: { meltPoint: 2, meltsTo: 'water' },
+  mud: { bakePoint: 200, bakesTo: 'mudstone' }
 };
 
 // Flammable materials
 export const FLAMMABLE_MATERIALS = {
-  grass: { ignitionTemp: 300, burnTime: 30, spreadsTo: ['grass', 'dirt'] },
-  dirt: { ignitionTemp: 400, burnTime: 20, spreadsTo: [] },
-  coal: { ignitionTemp: 400, burnTime: 150, spreadsTo: [] },
-  charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [] },
-  wood: { ignitionTemp: 300, burnTime: 80, spreadsTo: ['wood', 'leaves'] },
-  leaves: { ignitionTemp: 250, burnTime: 15, spreadsTo: ['leaves'] },
-  fern: { ignitionTemp: 280, burnTime: 10, spreadsTo: [] }
+  grass: { ignitionTemp: 300, burnTime: 30, spreadsTo: ['grass', 'dirt'], producesAsh: true, producesSmoke: true },
+  dirt: { ignitionTemp: 400, burnTime: 20, spreadsTo: [], producesAsh: false, producesSmoke: false },
+  coal: { ignitionTemp: 400, burnTime: 150, spreadsTo: [], producesAsh: true, producesSmoke: true },
+  charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [], producesAsh: true, producesSmoke: true },
+  wood: { ignitionTemp: 300, burnTime: 80, spreadsTo: ['wood', 'leaves'], producesAsh: true, producesSmoke: true },
+  leaves: { ignitionTemp: 250, burnTime: 15, spreadsTo: ['leaves'], producesAsh: true, producesSmoke: true },
+  fern: { ignitionTemp: 280, burnTime: 10, spreadsTo: [], producesAsh: true, producesSmoke: true }
 };
 
 // Biome requirements (for validation) - adjusted for structured generation

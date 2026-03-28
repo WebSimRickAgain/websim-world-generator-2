@@ -29,13 +29,14 @@ export class PhysicsEngine {
         const materialId = this.wm.materialMap[y][x];
         const material = getMaterial(materialId);
         
-        if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water') && y < this.wm.worldHeight - 1) {
+        if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') && y < this.wm.worldHeight - 1) {
           const below = this.wm.materialMap[y + 1][x];
           if (below === 'air' || (materialId === 'water' && below !== 'water')) {
             this.physicsQueue.add(`${x},${y}`);
           }
           
-          if (materialId === 'water') {
+          // Fluids check for spreading
+          if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') {
             const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
             const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
             if (left === 'air' || right === 'air') {
@@ -48,7 +49,7 @@ export class PhysicsEngine {
   }
 
   updateFallingBlocks() {
-    const waterUpdates = [];
+    const fluidUpdates = [];
     const solidUpdates = [];
     
     const toProcess = Array.from(this.physicsQueue).slice(0, 2000);
@@ -60,18 +61,17 @@ export class PhysicsEngine {
       
       const materialId = this.wm.materialMap[y][x];
       
-      if (materialId === 'water') {
-        waterUpdates.push({ x, y });
+      if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') {
+        fluidUpdates.push({ x, y, materialId });
       } else {
         solidUpdates.push({ x, y, materialId });
       }
     }
     
-    // Process fluids with pressure-based flow
+    // Process fluids with cellular automata
     const processed = new Set();
-    for (const { x, y } of waterUpdates) {
-      const materialId = this.wm.materialMap[y][x];
-      if (materialId !== 'water' && materialId !== 'lava' && materialId !== 'moltenIron' && materialId !== 'moltenGold') {
+    for (const { x, y, materialId } of fluidUpdates) {
+      if (this.wm.materialMap[y][x] !== materialId) {
         continue;
       }
       
@@ -96,93 +96,54 @@ export class PhysicsEngine {
         continue;
       }
       
-      // Priority 2: Spread horizontally with pressure
+      // Priority 2: Cellular automata horizontal spreading
+      // Count fluid levels to determine flow direction
+      const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
+      const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
+      
+      // Calculate pressure (fluid height above)
       let pressure = 0;
-      for (let checkY = y - 1; checkY >= Math.max(0, y - 5); checkY--) {
-        if (this.wm.materialMap[checkY][x] === 'water') {
+      for (let checkY = y - 1; checkY >= Math.max(0, y - 8); checkY--) {
+        if (this.wm.materialMap[checkY][x] === materialId) {
           pressure++;
         } else {
           break;
         }
       }
       
-      const spreadRange = Math.min(3 + pressure, 8);
+      // Calculate left and right fluid levels
+      let leftLevel = 0;
+      let rightLevel = 0;
       
-      let leftDist = 0;
-      let rightDist = 0;
-      
-      // Check left
-      for (let dx = 1; dx <= spreadRange; dx++) {
-        if (x - dx < 0) break;
-        const checkMat = this.wm.materialMap[y][x - dx];
-        if (checkMat === 'air') {
-          leftDist = dx;
-          break;
-        } else if (checkMat !== 'water') {
-          break;
-        }
-      }
-      
-      // Check right
-      for (let dx = 1; dx <= spreadRange; dx++) {
-        if (x + dx >= this.wm.worldWidth) break;
-        const checkMat = this.wm.materialMap[y][x + dx];
-        if (checkMat === 'air') {
-          rightDist = dx;
-          break;
-        } else if (checkMat !== 'water') {
-          break;
-        }
-      }
-      
-      // Flow toward nearest air gap
-      if (leftDist > 0 || rightDist > 0) {
-        const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
-        const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
-        
-        if (leftDist > 0 && rightDist > 0) {
-          if (leftDist === rightDist) {
-            if (Math.random() < 0.5 && left === 'air') {
-              this.wm.materialMap[y][x - 1] = materialId;
-              this.wm.materialMap[y][x] = 'air';
-              const temp = this.wm.temperatureMap[y][x];
-              this.wm.temperatureMap[y][x - 1] = temp;
-              this.wm.temperatureMap[y][x] = 20;
-              this.markForPhysics(x - 1, y);
-              this.markForPhysics(x, y);
-              processed.add(`${x - 1},${y}`);
-            } else if (right === 'air') {
-              this.wm.materialMap[y][x + 1] = materialId;
-              this.wm.materialMap[y][x] = 'air';
-              const temp = this.wm.temperatureMap[y][x];
-              this.wm.temperatureMap[y][x + 1] = temp;
-              this.wm.temperatureMap[y][x] = 20;
-              this.markForPhysics(x + 1, y);
-              this.markForPhysics(x, y);
-              processed.add(`${x + 1},${y}`);
-            }
+      if (x > 0) {
+        for (let checkY = y; checkY < this.wm.worldHeight && checkY < y + 10; checkY++) {
+          if (this.wm.materialMap[checkY][x - 1] === materialId) {
+            leftLevel++;
           } else {
-            if (leftDist < rightDist && left === 'air') {
-              this.wm.materialMap[y][x - 1] = materialId;
-              this.wm.materialMap[y][x] = 'air';
-              const temp = this.wm.temperatureMap[y][x];
-              this.wm.temperatureMap[y][x - 1] = temp;
-              this.wm.temperatureMap[y][x] = 20;
-              this.markForPhysics(x - 1, y);
-              this.markForPhysics(x, y);
-              processed.add(`${x - 1},${y}`);
-            } else if (right === 'air') {
-              this.wm.materialMap[y][x + 1] = materialId;
-              this.wm.materialMap[y][x] = 'air';
-              const temp = this.wm.temperatureMap[y][x];
-              this.wm.temperatureMap[y][x + 1] = temp;
-              this.wm.temperatureMap[y][x] = 20;
-              this.markForPhysics(x + 1, y);
-              this.markForPhysics(x, y);
-              processed.add(`${x + 1},${y}`);
-            }
+            break;
           }
-        } else if (leftDist > 0 && left === 'air') {
+        }
+      }
+      
+      if (x < this.wm.worldWidth - 1) {
+        for (let checkY = y; checkY < this.wm.worldHeight && checkY < y + 10; checkY++) {
+          if (this.wm.materialMap[checkY][x + 1] === materialId) {
+            rightLevel++;
+          } else {
+            break;
+          }
+        }
+      }
+      
+      // Flow to lower level or spread if equal
+      const canFlowLeft = left === 'air' && (leftLevel < pressure || leftLevel === 0);
+      const canFlowRight = right === 'air' && (rightLevel < pressure || rightLevel === 0);
+      
+      if (canFlowLeft && canFlowRight) {
+        // Flow to the side with less fluid, or randomly if equal
+        const flowLeft = leftLevel < rightLevel || (leftLevel === rightLevel && Math.random() < 0.5);
+        
+        if (flowLeft) {
           this.wm.materialMap[y][x - 1] = materialId;
           this.wm.materialMap[y][x] = 'air';
           const temp = this.wm.temperatureMap[y][x];
@@ -191,7 +152,7 @@ export class PhysicsEngine {
           this.markForPhysics(x - 1, y);
           this.markForPhysics(x, y);
           processed.add(`${x - 1},${y}`);
-        } else if (rightDist > 0 && right === 'air') {
+        } else {
           this.wm.materialMap[y][x + 1] = materialId;
           this.wm.materialMap[y][x] = 'air';
           const temp = this.wm.temperatureMap[y][x];
@@ -201,6 +162,24 @@ export class PhysicsEngine {
           this.markForPhysics(x, y);
           processed.add(`${x + 1},${y}`);
         }
+      } else if (canFlowLeft) {
+        this.wm.materialMap[y][x - 1] = materialId;
+        this.wm.materialMap[y][x] = 'air';
+        const temp = this.wm.temperatureMap[y][x];
+        this.wm.temperatureMap[y][x - 1] = temp;
+        this.wm.temperatureMap[y][x] = 20;
+        this.markForPhysics(x - 1, y);
+        this.markForPhysics(x, y);
+        processed.add(`${x - 1},${y}`);
+      } else if (canFlowRight) {
+        this.wm.materialMap[y][x + 1] = materialId;
+        this.wm.materialMap[y][x] = 'air';
+        const temp = this.wm.temperatureMap[y][x];
+        this.wm.temperatureMap[y][x + 1] = temp;
+        this.wm.temperatureMap[y][x] = 20;
+        this.markForPhysics(x + 1, y);
+        this.markForPhysics(x, y);
+        processed.add(`${x + 1},${y}`);
       }
     }
     
