@@ -150,7 +150,6 @@ export class WorldGenerator {
       for (let x = 0; x < this.width; x++) {
         const { y: surfaceY, waterLevel } = surfaceHeights[x];
         
-        // Water in ocean areas above surface
         const isSolid = y >= surfaceY;
         row.push(isSolid ? 1 : 0);
       }
@@ -158,6 +157,24 @@ export class WorldGenerator {
     }
     
     return layer;
+  }
+  
+  // Fill underground caves with water if below water level
+  fillUndergroundWater(caveLayer, surfaceHeights) {
+    const waterLayer = caveLayer.map(row => [...row]);
+    
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        const { waterLevel } = surfaceHeights[x];
+        
+        // If this is air (cave) and below water level, fill with water marker
+        if (!waterLayer[y][x] && y >= waterLevel) {
+          waterLayer[y][x] = 2; // 2 = water
+        }
+      }
+    }
+    
+    return waterLayer;
   }
   
   // Generate cave systems using worm-like tunnels
@@ -255,17 +272,14 @@ export class WorldGenerator {
         
         let material = 'air';
         
-        if (!solidMap[y][x]) {
-          // Air or water - fill underground caves with water if deep enough
-          if (y >= waterLevel) {
-            material = 'water';
-          } else if (biome === 'ocean' && y >= waterLevel - 10 && y < surfaceY) {
-            material = 'water';
-          } else {
-            material = 'air';
-          }
-        } else {
-          // Underground material with smoother transitions
+        if (solidMap[y][x] === 0) {
+          // Air or water
+          material = 'air';
+        } else if (solidMap[y][x] === 2) {
+          // Underground water (marked during cave generation)
+          material = 'water';
+        } else if (solidMap[y][x] === 1) {
+          // Solid - underground material with smoother transitions
           // Use larger-scale noise to reduce checkerboarding
           const surfaceNoise = this.detailNoise(x * 0.05, y * 0.05);
           const biomeNoise = this.biomeNoise(x * 0.02, y * 0.02);

@@ -413,9 +413,15 @@ class WorldManager {
     await this.worldRenderer.renderBaseLayer(caveLayer, surfaceHeights);
     await new Promise(resolve => setTimeout(resolve, 150));
     
+    // Layer 3.5: Fill underground caves with water
+    this.statusEl.textContent = 'Pass 3.5: Flooding caves...';
+    const waterFilledLayer = generator.fillUndergroundWater(caveLayer, surfaceHeights);
+    await this.worldRenderer.renderBaseLayer(waterFilledLayer, surfaceHeights);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
     // Layer 4: Materials
     this.statusEl.textContent = 'Pass 4: Material layers...';
-    let materialMap = generator.generateMaterialMap(caveLayer, surfaceHeights);
+    let materialMap = generator.generateMaterialMap(waterFilledLayer, surfaceHeights);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
