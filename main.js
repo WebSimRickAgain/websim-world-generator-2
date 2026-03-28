@@ -342,6 +342,9 @@ class WorldManager {
     // Create game loop
     this.gameLoop = new GameLoop(this);
     
+    // Initialize fire system reference (needed for placing fire)
+    this.fireSystem = this.gameLoop.fireSystem;
+    
     // Give player starting items including torch
     this.player.addToInventory('torch', 5);
     

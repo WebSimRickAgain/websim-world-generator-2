@@ -1,5 +1,7 @@
-import { getMaterial, MATERIAL_TEMPERATURES, FLAMMABLE_MATERIALS } from './biome-system.js';
+import { getMaterial } from './biome-system.js';
 import { PhysicsEngine } from './physics-engine.js';
+import { TemperatureSystem } from './temperature-system.js';
+import { FireSystem } from './fire-system.js';
 
 export class GameLoop {
   constructor(worldManager) {
@@ -8,11 +10,10 @@ export class GameLoop {
     this.lastTime = 0;
     this.physicsAccumulator = 0;
     this.temperatureUpdateCounter = 0;
-    this.fireBlocks = new Map();
-    this.smokeBlocks = new Map();
-    this.mudWaterContent = new Map();
     
     this.physics = new PhysicsEngine(worldManager);
+    this.temperatureSystem = new TemperatureSystem(worldManager);
+    this.fireSystem = new FireSystem(worldManager);
   }
   
   start() {
@@ -64,7 +65,7 @@ export class GameLoop {
             // If placing fire, track it
             if (placeBlock === 'fire') {
               const fireInfo = getMaterial('fire');
-              this.fireBlocks.set(`${x},${y}`, fireInfo.burnTime);
+              this.fireSystem.fireBlocks.set(`${x},${y}`, fireInfo.burnTime);
               this.wm.temperatureMap[y][x] = 1000;
               this.physics.markForPhysics(x, y);
             }
@@ -130,9 +131,8 @@ export class GameLoop {
     this.temperatureUpdateCounter++;
     if (this.temperatureUpdateCounter >= 3) {
       this.temperatureUpdateCounter = 0;
-      this.updateTemperatures();
-      this.updateFire();
-      this.updateSmoke();
+      this.temperatureSystem.update();
+      this.fireSystem.update();
     }
     
     // Render
@@ -144,6 +144,9 @@ export class GameLoop {
   // removed markForPhysics() - moved to PhysicsEngine
   // removed checkFloatingBlocks() - moved to PhysicsEngine
   // removed updateFallingBlocks() - moved to PhysicsEngine
+  // removed updateTemperatures() - moved to TemperatureSystem
+  // removed updateFire() - moved to FireSystem
+  // removed updateSmoke() - moved to FireSystem
   
   checkCrateCollisions() {
     if (!this.wm.crates) return;
@@ -170,362 +173,6 @@ export class GameLoop {
         }
         
         this.wm.crates.splice(i, 1);
-      }
-    }
-  }
-  
-  updateTemperatures() {
-    const startX = Math.max(0, this.wm.camera.x - 20);
-    const endX = Math.min(this.wm.worldWidth, this.wm.camera.x + this.wm.renderer.viewWidth + 20);
-    const startY = Math.max(0, this.wm.camera.y - 20);
-    const endY = Math.min(this.wm.worldHeight, this.wm.camera.y + this.wm.renderer.viewHeight + 20);
-    
-    const newTemps = this.wm.temperatureMap.map(row => [...row]);
-    
-    // Heat dissipation and spreading
-    for (let y = startY; y < endY; y++) {
-      for (let x = startX; x < endX; x++) {
-        const materialId = this.wm.materialMap[y][x];
-        const material = getMaterial(materialId);
-        const currentTemp = this.wm.temperatureMap[y][x];
-        
-        // Heat sources
-        if (material.temperature) {
-          newTemps[y][x] = material.temperature;
-          
-          // Spread heat to neighbors
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              
-              const nx = x + dx;
-              const ny = y + dy;
-              
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                const neighborTemp = this.wm.temperatureMap[ny][nx];
-                const heatTransfer = (material.temperature - neighborTemp) * 0.15;
-                newTemps[ny][nx] = Math.max(newTemps[ny][nx], neighborTemp + heatTransfer);
-              }
-            }
-          }
-        } else {
-          // Cool down toward ambient
-          const coolingRate = 0.95;
-          newTemps[y][x] = 20 + (currentTemp - 20) * coolingRate;
-        }
-        
-        // Check for material transformations
-        const tempInfo = MATERIAL_TEMPERATURES[materialId];
-        if (tempInfo) {
-          if (tempInfo.meltPoint && currentTemp >= tempInfo.meltPoint) {
-            // Melt the material
-            this.wm.materialMap[y][x] = tempInfo.meltsTo;
-            this.physics.markForPhysics(x, y);
-            
-            // Chance for byproduct
-            if (tempInfo.byproduct && Math.random() < tempInfo.byproductChance) {
-              // Try to place byproduct nearby
-              for (let attempts = 0; attempts < 5; attempts++) {
-                const bx = x + Math.floor((Math.random() - 0.5) * 4);
-                const by = y + Math.floor((Math.random() - 0.5) * 4);
-                
-                if (bx >= 0 && bx < this.wm.worldWidth && by >= 0 && by < this.wm.worldHeight) {
-                  if (this.wm.materialMap[by][bx] === 'air') {
-                    this.wm.materialMap[by][bx] = tempInfo.byproduct;
-                    this.physics.markForPhysics(bx, by);
-                    break;
-                  }
-                }
-              }
-            }
-          } else if (tempInfo.freezePoint !== undefined && currentTemp <= tempInfo.freezePoint) {
-            // Freeze the material
-            this.wm.materialMap[y][x] = tempInfo.freezesTo;
-            this.physics.markForPhysics(x, y);
-          } else if (tempInfo.burnPoint && currentTemp >= tempInfo.burnPoint) {
-            // Burn the material
-            this.wm.materialMap[y][x] = tempInfo.burnsTo;
-          } else if (tempInfo.bakePoint && currentTemp >= tempInfo.bakePoint) {
-            // Bake mud into mudstone
-            this.wm.materialMap[y][x] = tempInfo.bakesTo;
-            this.mudWaterContent.delete(`${x},${y}`);
-          }
-        }
-        
-        // Check for cooling molten materials
-        if (material.coolsTo && currentTemp < material.temperature - 200) {
-          this.wm.materialMap[y][x] = material.coolsTo;
-          this.physics.markForPhysics(x, y);
-        }
-        
-        // Water + Dirt = Mud interaction
-        if (materialId === 'dirt') {
-          let adjacentWater = 0;
-          const waterPositions = [];
-          
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              
-              const nx = x + dx;
-              const ny = y + dy;
-              
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                if (this.wm.materialMap[ny][nx] === 'water') {
-                  adjacentWater++;
-                  waterPositions.push({ x: nx, y: ny });
-                }
-              }
-            }
-          }
-          
-          if (adjacentWater >= 3) {
-            // Convert to mud
-            this.wm.materialMap[y][x] = 'mud';
-            this.mudWaterContent.set(`${x},${y}`, 3);
-            this.physics.markForPhysics(x, y);
-            
-            // Remove 3 water blocks
-            for (let i = 0; i < Math.min(3, waterPositions.length); i++) {
-              const wp = waterPositions[i];
-              this.wm.materialMap[wp.y][wp.x] = 'air';
-              this.physics.markForPhysics(wp.x, wp.y);
-            }
-          }
-        }
-        
-        // Mud drying
-        if (materialId === 'mud') {
-          const waterContent = this.mudWaterContent.get(`${x},${y}`) || 0;
-          
-          if (currentTemp > 40) {
-            // Dry out over time
-            if (Math.random() < 0.02) {
-              if (waterContent > 0) {
-                this.mudWaterContent.set(`${x},${y}`, waterContent - 1);
-              } else {
-                this.wm.materialMap[y][x] = 'dirt';
-                this.mudWaterContent.delete(`${x},${y}`);
-              }
-            }
-          }
-        }
-        
-        // Snow melting into water
-        if (materialId === 'snow') {
-          let adjacentCold = false;
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const nx = x + dx;
-              const ny = y + dy;
-              
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                const neighborMat = this.wm.materialMap[ny][nx];
-                if (neighborMat === 'snow' || neighborMat === 'ice') {
-                  adjacentCold = true;
-                  break;
-                }
-              }
-            }
-            if (adjacentCold) break;
-          }
-          
-          // Snow near other snow/ice stays cold
-          if (adjacentCold) {
-            newTemps[y][x] = Math.min(newTemps[y][x], -5);
-          }
-        }
-        
-        // Water freezing near snow/ice
-        if (materialId === 'water') {
-          let adjacentIce = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const nx = x + dx;
-              const ny = y + dy;
-              
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                const neighborMat = this.wm.materialMap[ny][nx];
-                if (neighborMat === 'snow' || neighborMat === 'ice') {
-                  adjacentIce++;
-                }
-              }
-            }
-          }
-          
-          if (adjacentIce >= 3) {
-            newTemps[y][x] = Math.min(newTemps[y][x], -2);
-          }
-        }
-        
-        // Check for ignition
-        const flammable = FLAMMABLE_MATERIALS[materialId];
-        if (flammable && currentTemp >= flammable.ignitionTemp) {
-          // Check if there's air nearby for fire to spread
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const nx = x + dx;
-              const ny = y + dy;
-              
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                if (this.wm.materialMap[ny][nx] === 'air') {
-                  this.wm.materialMap[ny][nx] = 'fire';
-                  this.fireBlocks.set(`${nx},${ny}`, flammable.burnTime);
-                  this.physics.markForPhysics(nx, ny);
-                  return; // Only ignite once per update
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    
-    this.wm.temperatureMap = newTemps;
-  }
-  
-  updateFire() {
-    const toRemove = [];
-    
-    for (const [key, burnTime] of this.fireBlocks.entries()) {
-      const [x, y] = key.split(',').map(Number);
-      
-      // Check if fire still exists
-      if (this.wm.materialMap[y][x] !== 'fire') {
-        toRemove.push(key);
-        continue;
-      }
-      
-      // Produce smoke
-      if (Math.random() < 0.3) {
-        for (let attempts = 0; attempts < 3; attempts++) {
-          const sx = x + Math.floor((Math.random() - 0.5) * 3);
-          const sy = y - 1 - Math.floor(Math.random() * 2);
-          
-          if (sx >= 0 && sx < this.wm.worldWidth && sy >= 0 && sy < this.wm.worldHeight) {
-            if (this.wm.materialMap[sy][sx] === 'air') {
-              this.wm.materialMap[sy][sx] = 'smoke';
-              const smokeInfo = getMaterial('smoke');
-              this.smokeBlocks.set(`${sx},${sy}`, smokeInfo.lifetime);
-              break;
-            }
-          }
-        }
-      }
-      
-      // Decrease burn time
-      const newBurnTime = burnTime - 1;
-      
-      if (newBurnTime <= 0) {
-        // Fire burns out
-        this.wm.materialMap[y][x] = 'air';
-        this.wm.temperatureMap[y][x] = 20;
-        toRemove.push(key);
-      } else {
-        this.fireBlocks.set(key, newBurnTime);
-        
-        // Try to spread fire and burn adjacent flammables
-        if (Math.random() < 0.15) {
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              if (dx === 0 && dy === 0) continue;
-              
-              const nx = x + dx;
-              const ny = y + dy;
-              
-              if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
-                const neighborMat = this.wm.materialMap[ny][nx];
-                const flammable = FLAMMABLE_MATERIALS[neighborMat];
-                
-                if (flammable && Math.random() < 0.3) {
-                  // Burn the material to ash/charcoal
-                  if (neighborMat === 'wood') {
-                    this.wm.materialMap[ny][nx] = 'charcoal';
-                  } else if (flammable.producesAsh) {
-                    this.wm.materialMap[ny][nx] = Math.random() < 0.7 ? 'ash' : 'air';
-                    this.physics.markForPhysics(nx, ny);
-                  }
-                  
-                  // Check for air nearby to place fire
-                  for (let sdy = -1; sdy <= 1; sdy++) {
-                    for (let sdx = -1; sdx <= 1; sdx++) {
-                      const sx = nx + sdx;
-                      const sy = ny + sdy;
-                      
-                      if (sx >= 0 && sx < this.wm.worldWidth && sy >= 0 && sy < this.wm.worldHeight) {
-                        if (this.wm.materialMap[sy][sx] === 'air') {
-                          this.wm.materialMap[sy][sx] = 'fire';
-                          this.fireBlocks.set(`${sx},${sy}`, flammable.burnTime);
-                          this.wm.temperatureMap[sy][sx] = 1000;
-                          return;
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    
-    // Remove expired fires
-    for (const key of toRemove) {
-      this.fireBlocks.delete(key);
-    }
-  }
-  
-  updateSmoke() {
-    const toRemove = [];
-    
-    for (const [key, lifetime] of this.smokeBlocks.entries()) {
-      const [x, y] = key.split(',').map(Number);
-      
-      // Check if smoke still exists
-      if (this.wm.materialMap[y][x] !== 'smoke') {
-        toRemove.push(key);
-        continue;
-      }
-      
-      // Decrease lifetime
-      const newLifetime = lifetime - 1;
-      
-      if (newLifetime <= 0) {
-        // Smoke dissipates
-        this.wm.materialMap[y][x] = 'air';
-        toRemove.push(key);
-      } else {
-        this.smokeBlocks.set(key, newLifetime);
-        
-        // Try to rise
-        if (y > 0 && Math.random() < 0.7) {
-          const above = this.wm.materialMap[y - 1][x];
-          if (above === 'air') {
-            this.wm.materialMap[y - 1][x] = 'smoke';
-            this.wm.materialMap[y][x] = 'air';
-            this.smokeBlocks.set(`${x},${y - 1}`, newLifetime);
-            toRemove.push(key);
-          } else {
-            // Try to spread sideways
-            const dir = Math.random() < 0.5 ? -1 : 1;
-            if (x + dir >= 0 && x + dir < this.wm.worldWidth) {
-              const side = this.wm.materialMap[y][x + dir];
-              if (side === 'air') {
-                this.wm.materialMap[y][x + dir] = 'smoke';
-                this.wm.materialMap[y][x] = 'air';
-                this.smokeBlocks.set(`${x + dir},${y}`, newLifetime);
-                toRemove.push(key);
-              }
-            }
-          }
-        }
-      }
-    }
-    
-    // Remove expired smoke
-    for (const key of toRemove) {
-      this.smokeBlocks.delete(key);
-    }
+
   }
 }
