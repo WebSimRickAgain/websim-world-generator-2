@@ -173,6 +173,7 @@ export class GameLoop {
         }
         
         this.wm.crates.splice(i, 1);
-
+      }
+    }
   }
 }
