@@ -186,42 +186,105 @@ export class Player {
   getToolInfo(tool) {
     const tools = {
       shovel: { 
+        actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
         materials: ['dirt', 'sand', 'snow', 'grass'],
         speedStat: 'diggingSpeed'
       },
       pickaxe: { 
+        actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
         materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond'],
         speedStat: 'miningSpeed'
       },
       axe: { 
+        actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
         materials: [],
         speedStat: 'cuttingSpeed'
       },
       bomb: { 
-        radius: 5, 
-        speedMultiplier: 100, 
-        materials: [],
-        speedStat: 'miningSpeed'
+        actionType: 'throw',
+        throwSpeed: 8,
+        explosionRadius: 5
       },
       torch: {
-        radius: 0,
-        speedMultiplier: 1,
-        materials: [],
-        speedStat: 'miningSpeed',
-        placesBlock: 'fire'
+        actionType: 'place',
+        placesBlock: 'fire',
+        brushSize: 1
+      },
+      dirt: {
+        actionType: 'brush',
+        placesBlock: 'dirt',
+        brushSize: 1
+      },
+      stone: {
+        actionType: 'brush',
+        placesBlock: 'stone',
+        brushSize: 1
+      },
+      sand: {
+        actionType: 'brush',
+        placesBlock: 'sand',
+        brushSize: 1
+      },
+      snow: {
+        actionType: 'brush',
+        placesBlock: 'snow',
+        brushSize: 1
+      },
+      wood: {
+        actionType: 'brush',
+        placesBlock: 'wood',
+        brushSize: 1
+      },
+      glass: {
+        actionType: 'brush',
+        placesBlock: 'glass',
+        brushSize: 1
       }
     };
     
     return tools[tool] || null;
   }
   
+  cycleBrushSize() {
+    const sizes = [1, 2, 4];
+    const selectedItem = this.getSelectedItem();
+    if (!selectedItem) return;
+    
+    const toolInfo = this.getToolInfo(selectedItem.material);
+    if (!toolInfo || toolInfo.actionType !== 'brush') return;
+    
+    if (!selectedItem.brushSize) {
+      selectedItem.brushSize = 1;
+    }
+    
+    const currentIndex = sizes.indexOf(selectedItem.brushSize);
+    const nextIndex = (currentIndex + 1) % sizes.length;
+    selectedItem.brushSize = sizes[nextIndex];
+  }
+  
   startMining(worldX, worldY, getMaterial, worldMap, worldWidth, worldHeight) {
+    const selectedItem = this.getSelectedItem();
+    const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
+    
+    // Handle throw action (bombs)
+    if (toolInfo && toolInfo.actionType === 'throw') {
+      return; // Throwing is handled instantly, not a mining action
+    }
+    
+    // Handle brush placement
+    if (toolInfo && (toolInfo.actionType === 'brush' || toolInfo.actionType === 'place')) {
+      this.miningTarget = { x: worldX, y: worldY, actionType: toolInfo.actionType };
+      this.miningProgress = 0;
+      return;
+    }
+    
+    // Handle mining with raycast
     const centerX = this.getCenterX();
     const centerY = this.getCenterY();
     const dx = worldX - centerX;
@@ -246,7 +309,7 @@ export class Player {
         
         // If we hit a solid block before reaching target, mine that instead
         if (matInfo.solid && matInfo.destructible) {
-          this.miningTarget = { x: checkX, y: checkY };
+          this.miningTarget = { x: checkX, y: checkY, actionType: 'mine' };
           this.miningProgress = 0;
           return;
         }
@@ -259,16 +322,16 @@ export class Player {
       const matInfo = getMaterial(material);
       
       if (matInfo.destructible) {
-        this.miningTarget = { x: worldX, y: worldY };
+        this.miningTarget = { x: worldX, y: worldY, actionType: 'mine' };
         this.miningProgress = 0;
       }
     }
   }
   
-  updateMining(worldMap, worldWidth, worldHeight, getMaterial, deltaTime = 1, placeMode = false) {
+  updateMining(worldMap, worldWidth, worldHeight, getMaterial, deltaTime = 1) {
     if (!this.miningTarget) return null;
     
-    const { x, y } = this.miningTarget;
+    const { x, y, actionType } = this.miningTarget;
     
     // Check if target is still in range
     const centerX = this.getCenterX();
@@ -297,19 +360,42 @@ export class Player {
       return null;
     }
     
-    // Check if we're in place mode
+    // Handle placement actions
     const selectedItem = this.getSelectedItem();
-    if (placeMode && selectedItem) {
-      const toolInfo = this.getToolInfo(selectedItem.material);
+    if (actionType === 'place' || actionType === 'brush') {
+      const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
       if (toolInfo && toolInfo.placesBlock) {
-        // Place block instead of mining
-        if (materialId === 'air') {
+        const brushSize = actionType === 'brush' ? (selectedItem.brushSize || toolInfo.brushSize || 1) : 1;
+        const results = [];
+        
+        // Place blocks in brush pattern
+        const halfSize = Math.floor(brushSize / 2);
+        for (let dy = -halfSize; dy < brushSize - halfSize; dy++) {
+          for (let dx = -halfSize; dx < brushSize - halfSize; dx++) {
+            const px = x + dx;
+            const py = y + dy;
+            
+            if (px >= 0 && px < worldWidth && py >= 0 && py < worldHeight) {
+              const targetMat = worldMap[py][px];
+              if (targetMat === 'air' || !getMaterial(targetMat).solid) {
+                results.push({ 
+                  x: px, 
+                  y: py, 
+                  material: targetMat, 
+                  placeBlock: toolInfo.placesBlock 
+                });
+              }
+            }
+          }
+        }
+        
+        if (results.length > 0) {
           this.miningProgress = 0;
-          const targetPos = this.miningTarget;
           this.miningTarget = null;
-          return [{ x: targetPos.x, y: targetPos.y, material: materialId, placeBlock: toolInfo.placesBlock }];
+          return results;
         }
       }
+      return null;
     }
     
     // Check for tool bonus

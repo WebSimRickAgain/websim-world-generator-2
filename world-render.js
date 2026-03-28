@@ -115,6 +115,22 @@ export class WorldRenderer {
       }
     }
     
+    // Render projectiles
+    if (this.wm.projectiles) {
+      for (const proj of this.wm.projectiles) {
+        const screenX = Math.floor(proj.x - startX);
+        const screenY = Math.floor(proj.y - startY);
+        
+        // Draw projectile (red for bombs)
+        for (let py = -1; py <= 1; py++) {
+          for (let px = -1; px <= 1; px++) {
+            this.wm.renderer.setPixel(screenX + px, screenY + py, 50, 50, 50);
+          }
+        }
+        this.wm.renderer.setPixel(screenX, screenY, 200, 50, 50);
+      }
+    }
+    
     // Render player
     this.wm.player.render(this.wm.renderer, this.wm.camera);
     

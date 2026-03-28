@@ -43,6 +43,9 @@ export class GameLoop {
     this.wm.camera.x = Math.max(0, Math.min(this.wm.worldWidth - this.wm.renderer.viewWidth, this.wm.camera.x));
     this.wm.camera.y = Math.max(0, Math.min(this.wm.worldHeight - this.wm.renderer.viewHeight, this.wm.camera.y));
     
+    // Update projectiles
+    this.wm.updateProjectiles(deltaTime);
+    
     // Mining or placing
     if (this.wm.mining) {
       const results = this.wm.player.updateMining(
@@ -50,8 +53,7 @@ export class GameLoop {
         this.wm.worldWidth, 
         this.wm.worldHeight, 
         getMaterial, 
-        deltaTime, 
-        this.wm.placeMode
+        deltaTime
       );
       
       if (results) {
@@ -70,12 +72,15 @@ export class GameLoop {
               this.physics.markForPhysics(x, y);
             }
             
-            // Consume torch
+            // Consume placeable item
             const selectedItem = this.wm.player.getSelectedItem();
-            if (selectedItem && selectedItem.material === 'torch') {
-              selectedItem.count--;
-              if (selectedItem.count <= 0) {
-                this.wm.player.hotbar[this.wm.player.selectedSlot] = null;
+            if (selectedItem) {
+              const toolInfo = this.wm.player.getToolInfo(selectedItem.material);
+              if (toolInfo && (toolInfo.actionType === 'place' || toolInfo.actionType === 'brush')) {
+                selectedItem.count--;
+                if (selectedItem.count <= 0) {
+                  this.wm.player.hotbar[this.wm.player.selectedSlot] = null;
+                }
               }
             }
           } else {
@@ -102,15 +107,7 @@ export class GameLoop {
             this.physics.markForPhysics(x, y + 1);
           }
         }
-        
-        // Consume tool durability if using a tool
-        const selectedItem = this.wm.player.getSelectedItem();
-        if (selectedItem && selectedItem.material === 'bomb') {
-          selectedItem.count--;
-          if (selectedItem.count <= 0) {
-            this.wm.player.hotbar[this.wm.player.selectedSlot] = null;
-          }
-        }
+
       }
     }
     

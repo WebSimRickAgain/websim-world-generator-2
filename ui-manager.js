@@ -273,10 +273,18 @@ export class UIManager {
         ctx.fillStyle = '#fff';
         ctx.font = `${Math.max(7, 9 * scale)}px monospace`;
         const textWidth = ctx.measureText(item.material).width;
-        ctx.fillText(item.material, x + (slotSize - textWidth) / 2, y + slotSize * 0.6);
+        ctx.fillText(item.material, x + (slotSize - textWidth) / 2, y + slotSize * 0.5);
         
         ctx.font = `bold ${Math.max(8, 11 * scale)}px monospace`;
-        ctx.fillText(`×${item.count}`, x + 4 * scale, y + slotSize * 0.9);
+        ctx.fillText(`×${item.count}`, x + 4 * scale, y + slotSize * 0.75);
+        
+        // Show brush size if applicable
+        const toolInfo = this.player.getToolInfo(item.material);
+        if (toolInfo && toolInfo.actionType === 'brush' && item.brushSize) {
+          ctx.font = `${Math.max(7, 9 * scale)}px monospace`;
+          ctx.fillStyle = '#aaa';
+          ctx.fillText(`${item.brushSize}x${item.brushSize}`, x + 4 * scale, y + slotSize * 0.95);
+        }
       }
       
       // Store bounds for click detection

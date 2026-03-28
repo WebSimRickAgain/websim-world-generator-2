@@ -279,6 +279,15 @@ export const MATERIALS = {
     falling: false,
     flammable: true,
     blocksMovement: false
+  },
+  glass: {
+    name: 'Glass',
+    color: [200, 240, 255],
+    solid: true,
+    id: 'glass',
+    hardness: 1,
+    destructible: true,
+    falling: false
   }
 };
 
@@ -286,7 +295,7 @@ export const MATERIALS = {
 export const MATERIAL_TEMPERATURES = {
   iron: { meltPoint: 1400, meltsTo: 'moltenIron', byproduct: 'slag', byproductChance: 0.3 },
   gold: { meltPoint: 900, meltsTo: 'moltenGold', byproduct: 'slag', byproductChance: 0.2 },
-  sand: { meltPoint: 1600, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
+  sand: { meltPoint: 1600, meltsTo: 'glass', byproduct: null, byproductChance: 0 },
   stone: { meltPoint: 1800, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
   coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 },
   water: { freezePoint: 0, freezesTo: 'ice' },

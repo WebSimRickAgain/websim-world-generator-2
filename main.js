@@ -61,7 +61,10 @@ class WorldManager {
       
       // Shift toggles place mode
       if (e.key === 'Shift') {
-        this.placeMode = true;
+        // Cycle brush size if using a brush tool
+        if (this.player) {
+          this.player.cycleBrushSize();
+        }
       }
       
       // Hotbar and inventory
@@ -95,9 +98,7 @@ class WorldManager {
         this.player.keys.right = false;
       }
       
-      if (e.key === 'Shift') {
-        this.placeMode = false;
-      }
+
     });
     
     // Unified pointer controls for UI and mining
@@ -140,8 +141,67 @@ class WorldManager {
   // removed handleInventorySlotClick() - moved to UIManager
   
   handleMiningStart(clientX, clientY) {
+    // Check if we're throwing
+    const selectedItem = this.player ? this.player.getSelectedItem() : null;
+    const toolInfo = selectedItem ? this.player.getToolInfo(selectedItem.material) : null;
+    
+    if (toolInfo && toolInfo.actionType === 'throw') {
+      this.throwProjectile(clientX, clientY);
+      return;
+    }
+    
     this.mining = true;
     this.updateMiningTarget(clientX, clientY);
+  }
+  
+  throwProjectile(clientX, clientY) {
+    if (!this.player) return;
+    
+    const selectedItem = this.player.getSelectedItem();
+    if (!selectedItem || selectedItem.count <= 0) return;
+    
+    const toolInfo = this.player.getToolInfo(selectedItem.material);
+    if (!toolInfo || toolInfo.actionType !== 'throw') return;
+    
+    // Calculate throw direction
+    const rect = this.canvas.getBoundingClientRect();
+    const scaleX = this.renderer.viewWidth / rect.width;
+    const scaleY = this.renderer.viewHeight / rect.height;
+    
+    const screenX = (clientX - rect.left) * scaleX;
+    const screenY = (clientY - rect.top) * scaleY;
+    
+    const worldX = screenX + this.camera.x;
+    const worldY = screenY + this.camera.y;
+    
+    const playerCenterX = this.player.getCenterX();
+    const playerCenterY = this.player.getCenterY();
+    
+    const dx = worldX - playerCenterX;
+    const dy = worldY - playerCenterY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (dist > 0) {
+      const vx = (dx / dist) * toolInfo.throwSpeed;
+      const vy = (dy / dist) * toolInfo.throwSpeed;
+      
+      // Create projectile
+      this.projectiles = this.projectiles || [];
+      this.projectiles.push({
+        x: playerCenterX,
+        y: playerCenterY,
+        vx: vx,
+        vy: vy,
+        type: selectedItem.material,
+        toolInfo: toolInfo
+      });
+      
+      // Consume item
+      selectedItem.count--;
+      if (selectedItem.count <= 0) {
+        this.player.hotbar[this.player.selectedSlot] = null;
+      }
+    }
   }
   
   handleMiningMove(clientX, clientY) {
@@ -170,6 +230,63 @@ class WorldManager {
     const worldY = Math.floor(screenY + this.camera.y);
     
     this.player.startMining(worldX, worldY, getMaterial, this.materialMap, this.worldWidth, this.worldHeight);
+  }
+  
+  updateProjectiles(deltaTime) {
+    if (!this.projectiles) return;
+    
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const proj = this.projectiles[i];
+      
+      // Apply gravity
+      proj.vy += 0.3 * deltaTime;
+      
+      // Move
+      proj.x += proj.vx * deltaTime;
+      proj.y += proj.vy * deltaTime;
+      
+      // Check collision
+      const px = Math.floor(proj.x);
+      const py = Math.floor(proj.y);
+      
+      if (px < 0 || px >= this.worldWidth || py < 0 || py >= this.worldHeight) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      
+      const material = this.materialMap[py][px];
+      const matInfo = getMaterial(material);
+      
+      if (matInfo.solid) {
+        // Explode
+        if (proj.type === 'bomb' && proj.toolInfo.explosionRadius) {
+          const radius = proj.toolInfo.explosionRadius;
+          
+          for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              if (dist <= radius) {
+                const ex = px + dx;
+                const ey = py + dy;
+                
+                if (ex >= 0 && ex < this.worldWidth && ey >= 0 && ey < this.worldHeight) {
+                  const explosionMat = this.materialMap[ey][ex];
+                  const explosionMatInfo = getMaterial(explosionMat);
+                  
+                  if (explosionMatInfo.destructible) {
+                    this.materialMap[ey][ex] = 'air';
+                    this.temperatureMap[ey][ex] = 20;
+                    this.gameLoop.physics.markForPhysics(ex, ey);
+                  }
+                }
+              }
+            }
+          }
+        }
+        
+        this.projectiles.splice(i, 1);
+      }
+    }
   }
   
   async setupMobileControls() {
