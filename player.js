@@ -2,8 +2,8 @@ export class Player {
   constructor(x, y) {
     this.x = x;
     this.y = y;
-    this.width = 16;
-    this.height = 32;
+    this.width = 8;
+    this.height = 16;
     
     this.vx = 0;
     this.vy = 0;
