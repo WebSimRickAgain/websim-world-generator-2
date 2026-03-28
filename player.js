@@ -246,11 +246,21 @@ export class Player {
         placesBlock: 'glass',
         brushSize: 1
       },
+      water: {
+        actionType: 'brush',
+        placesBlock: 'water',
+        brushSize: 1
+      },
+      lava: {
+        actionType: 'brush',
+        placesBlock: 'lava',
+        brushSize: 1
+      },
       bucket: {
         actionType: 'mine',
         radius: 0,
         speedMultiplier: 5,
-        materials: ['water'],
+        materials: ['water', 'lava'],
         speedStat: 'miningSpeed'
       },
       grassSeed: {
@@ -377,15 +387,17 @@ export class Player {
     const materialId = worldMap[Math.floor(y)][Math.floor(x)];
     const material = getMaterial(materialId);
     
-    if (!material.destructible) {
+    const selectedItem = this.getSelectedItem();
+    const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
+    const toolTargetsMaterial = toolInfo && toolInfo.materials && toolInfo.materials.includes(materialId);
+    
+    if (!material.destructible && !toolTargetsMaterial) {
       this.miningTarget = null;
       return null;
     }
     
     // Handle placement actions
-    const selectedItem = this.getSelectedItem();
     if (actionType === 'place' || actionType === 'brush') {
-      const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
       if (toolInfo && toolInfo.placesBlock) {
         const brushSize = actionType === 'brush' ? (selectedItem.brushSize || toolInfo.brushSize || 1) : 1;
         const results = [];
@@ -426,7 +438,6 @@ export class Player {
     let statMultiplier = 1;
     
     if (selectedItem) {
-      const toolInfo = this.getToolInfo(selectedItem.material);
       if (toolInfo && toolInfo.actionType === 'mine') {
         miningRadius = toolInfo.radius;
         if (toolInfo.materials.length === 0 || toolInfo.materials.includes(materialId)) {
@@ -458,7 +469,7 @@ export class Player {
       // Always mine the center block
       const centerMat = worldMap[centerY][centerX];
       const centerMatInfo = getMaterial(centerMat);
-      if (centerMatInfo.destructible) {
+      if (centerMatInfo.destructible || (toolInfo && toolInfo.materials && toolInfo.materials.includes(centerMat))) {
         results.push({ x: centerX, y: centerY, material: centerMat });
       }
       
@@ -475,7 +486,7 @@ export class Player {
               const mat = worldMap[ny][nx];
               const matInfo = getMaterial(mat);
               
-              if (matInfo.destructible) {
+              if (matInfo.destructible || (toolInfo && toolInfo.materials && toolInfo.materials.includes(mat))) {
                 results.push({ x: nx, y: ny, material: mat });
               }
             }

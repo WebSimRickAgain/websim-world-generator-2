@@ -63,13 +63,13 @@ export class GameLoop {
           if (placeBlock) {
             // Place a block
             this.wm.materialMap[y][x] = placeBlock;
+            this.physics.markForPhysics(x, y);
             
             // If placing fire, track it
             if (placeBlock === 'fire') {
               const fireInfo = getMaterial('fire');
               this.fireSystem.fireBlocks.set(`${x},${y}`, fireInfo.burnTime);
               this.wm.temperatureMap[y][x] = 1000;
-              this.physics.markForPhysics(x, y);
             }
             
             // Consume placeable item
