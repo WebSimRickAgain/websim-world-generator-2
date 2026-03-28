@@ -249,8 +249,8 @@ export class Player {
       bucket: {
         actionType: 'mine',
         radius: 0,
-        speedMultiplier: 1,
-        materials: [],
+        speedMultiplier: 5,
+        materials: ['water'],
         speedStat: 'miningSpeed'
       },
       grassSeed: {
@@ -410,17 +410,20 @@ export class Player {
       return null;
     }
     
-    // Check for tool bonus
+    // Check for tool bonus (empty hand mines at base speed)
     let speedMultiplier = 1;
     let miningRadius = 0;
     let statMultiplier = 1;
     
     if (selectedItem) {
       const toolInfo = this.getToolInfo(selectedItem.material);
-      if (toolInfo) {
+      if (toolInfo && toolInfo.actionType === 'mine') {
         miningRadius = toolInfo.radius;
         if (toolInfo.materials.length === 0 || toolInfo.materials.includes(materialId)) {
           speedMultiplier = toolInfo.speedMultiplier;
+        } else {
+          // Tool doesn't work on this material - no bonus
+          speedMultiplier = 0.5;
         }
         // Apply stat multiplier
         statMultiplier = this.stats[toolInfo.speedStat] || 1;
