@@ -5,6 +5,9 @@ import { Player } from './player.js';
 import { UIManager } from './ui-manager.js';
 import { GameLoop } from './game-loop.js';
 import { WorldRenderer } from './world-render.js';
+import { InputManager } from './input-manager.js';
+import { ProjectileManager } from './projectile-manager.js';
+import { CrateManager } from './crate-manager.js';
 
 class WorldManager {
   constructor() {
@@ -30,305 +33,26 @@ class WorldManager {
     // Temperature tracking for each block
     this.temperatureMap = null;
     
-    this.setupControls();
+    // Managers
+    this.inputManager = new InputManager(this);
+    this.projectileManager = new ProjectileManager(this);
+    this.crateManager = new CrateManager(this);
+    
+    // Expose getMaterial for input manager
+    this.getMaterial = getMaterial;
+    
     this.generateWorld();
   }
   
-  setupControls() {
-    document.getElementById('regenerate').addEventListener('click', () => {
-      this.stopGame();
-      this.generateWorld();
-    });
-    
-    document.getElementById('accept').addEventListener('click', () => {
-      this.startGame();
-    });
-    
-    // Keyboard controls
-    window.addEventListener('keydown', (e) => {
-      if (!this.gameMode) return;
-      
-      if (e.key === 'w' || e.key === 'W' || e.key === ' ') {
-        this.player.keys.jump = true;
-        e.preventDefault();
-      }
-      if (e.key === 'a' || e.key === 'A') {
-        this.player.keys.left = true;
-      }
-      if (e.key === 'd' || e.key === 'D') {
-        this.player.keys.right = true;
-      }
-      
-      // Shift toggles place mode
-      if (e.key === 'Shift') {
-        // Cycle brush size if using a brush tool
-        if (this.player) {
-          this.player.cycleBrushSize();
-        }
-      }
-      
-      // Hotbar and inventory
-      const num = parseInt(e.key);
-      if (num >= 1 && num <= 9) {
-        this.player.selectHotbarSlot(num - 1);
-      } else if (e.key === '0') {
-        this.player.selectHotbarSlot(9);
-      }
-      
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        this.uiManager.toggleInventory();
-      }
-      
-      if (e.key === 'Escape' && this.uiManager.inventoryOpen) {
-        this.uiManager.closeInventory();
-      }
-    });
-    
-    window.addEventListener('keyup', (e) => {
-      if (!this.gameMode) return;
-      
-      if (e.key === 'w' || e.key === 'W' || e.key === ' ') {
-        this.player.keys.jump = false;
-      }
-      if (e.key === 'a' || e.key === 'A') {
-        this.player.keys.left = false;
-      }
-      if (e.key === 'd' || e.key === 'D') {
-        this.player.keys.right = false;
-      }
-      
-
-    });
-    
-    // Unified pointer controls for UI and mining
-    const handlePointerDown = (e, clientX, clientY) => {
-      if (!this.gameMode) return;
-      
-      const rect = this.canvas.getBoundingClientRect();
-      const scaleX = this.canvas.width / rect.width;
-      const scaleY = this.canvas.height / rect.height;
-      const px = (clientX - rect.left) * scaleX;
-      const py = (clientY - rect.top) * scaleY;
-      
-      // Check UI first
-      if (this.uiManager.checkUIClick(px, py)) {
-        return; // Handled by UI
-      }
-      
-      // Start mining if no UI was clicked
-      this.handleMiningStart(clientX, clientY);
-    };
-
-    this.canvas.addEventListener('mousedown', (e) => handlePointerDown(e, e.clientX, e.clientY));
-    this.canvas.addEventListener('mousemove', (e) => this.handleMiningMove(e.clientX, e.clientY));
-    this.canvas.addEventListener('mouseup', () => this.handleMiningEnd());
-    this.canvas.addEventListener('mouseleave', () => this.handleMiningEnd());
-    
-    this.canvas.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      handlePointerDown(e, e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: false });
-    
-    this.canvas.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      this.handleMiningMove(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: false });
-    
-    this.canvas.addEventListener('touchend', () => this.handleMiningEnd());
-  }
+  // removed setupControls() - moved to InputManager
   
-  // removed handleInventorySlotClick() - moved to UIManager
-  
-  handleMiningStart(clientX, clientY) {
-    // Check if we're throwing
-    const selectedItem = this.player ? this.player.getSelectedItem() : null;
-    const toolInfo = selectedItem ? this.player.getToolInfo(selectedItem.material) : null;
-    
-    if (toolInfo && toolInfo.actionType === 'throw') {
-      this.throwProjectile(clientX, clientY);
-      return;
-    }
-    
-    this.mining = true;
-    this.updateMiningTarget(clientX, clientY);
-  }
-  
-  throwProjectile(clientX, clientY) {
-    if (!this.player) return;
-    
-    const selectedItem = this.player.getSelectedItem();
-    if (!selectedItem || selectedItem.count <= 0) return;
-    
-    const toolInfo = this.player.getToolInfo(selectedItem.material);
-    if (!toolInfo || toolInfo.actionType !== 'throw') return;
-    
-    // Calculate throw direction
-    const rect = this.canvas.getBoundingClientRect();
-    const scaleX = this.renderer.viewWidth / rect.width;
-    const scaleY = this.renderer.viewHeight / rect.height;
-    
-    const screenX = (clientX - rect.left) * scaleX;
-    const screenY = (clientY - rect.top) * scaleY;
-    
-    const worldX = screenX + this.camera.x;
-    const worldY = screenY + this.camera.y;
-    
-    const playerCenterX = this.player.getCenterX();
-    const playerCenterY = this.player.getCenterY();
-    
-    const dx = worldX - playerCenterX;
-    const dy = worldY - playerCenterY;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    
-    if (dist > 0) {
-      const vx = (dx / dist) * toolInfo.throwSpeed;
-      const vy = (dy / dist) * toolInfo.throwSpeed;
-      
-      // Create projectile
-      this.projectiles = this.projectiles || [];
-      this.projectiles.push({
-        x: playerCenterX,
-        y: playerCenterY,
-        vx: vx,
-        vy: vy,
-        type: selectedItem.material,
-        toolInfo: toolInfo
-      });
-      
-      // Consume item
-      selectedItem.count--;
-      if (selectedItem.count <= 0) {
-        this.player.hotbar[this.player.selectedSlot] = null;
-      }
-    }
-  }
-  
-  handleMiningMove(clientX, clientY) {
-    if (!this.mining) return;
-    this.updateMiningTarget(clientX, clientY);
-  }
-  
-  handleMiningEnd() {
-    this.mining = false;
-    if (this.player) {
-      this.player.stopMining();
-    }
-  }
-  
-  updateMiningTarget(clientX, clientY) {
-    if (!this.player) return;
-    
-    const rect = this.canvas.getBoundingClientRect();
-    const scaleX = this.renderer.viewWidth / rect.width;
-    const scaleY = this.renderer.viewHeight / rect.height;
-    
-    const screenX = (clientX - rect.left) * scaleX;
-    const screenY = (clientY - rect.top) * scaleY;
-    
-    const worldX = Math.floor(screenX + this.camera.x);
-    const worldY = Math.floor(screenY + this.camera.y);
-    
-    this.player.startMining(worldX, worldY, getMaterial, this.materialMap, this.worldWidth, this.worldHeight);
-  }
-  
-  updateProjectiles(deltaTime) {
-    if (!this.projectiles) return;
-    
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const proj = this.projectiles[i];
-      
-      // Apply gravity
-      proj.vy += 0.3 * deltaTime;
-      
-      // Move
-      proj.x += proj.vx * deltaTime;
-      proj.y += proj.vy * deltaTime;
-      
-      // Check collision
-      const px = Math.floor(proj.x);
-      const py = Math.floor(proj.y);
-      
-      if (px < 0 || px >= this.worldWidth || py < 0 || py >= this.worldHeight) {
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-      
-      const material = this.materialMap[py][px];
-      const matInfo = getMaterial(material);
-      
-      if (matInfo.solid) {
-        // Explode
-        if (proj.type === 'bomb' && proj.toolInfo.explosionRadius) {
-          const radius = proj.toolInfo.explosionRadius;
-          
-          for (let dy = -radius; dy <= radius; dy++) {
-            for (let dx = -radius; dx <= radius; dx++) {
-              const dist = Math.sqrt(dx * dx + dy * dy);
-              if (dist <= radius) {
-                const ex = px + dx;
-                const ey = py + dy;
-                
-                if (ex >= 0 && ex < this.worldWidth && ey >= 0 && ey < this.worldHeight) {
-                  const explosionMat = this.materialMap[ey][ex];
-                  const explosionMatInfo = getMaterial(explosionMat);
-                  
-                  if (explosionMatInfo.destructible) {
-                    this.materialMap[ey][ex] = 'air';
-                    this.temperatureMap[ey][ex] = 20;
-                    this.gameLoop.physics.markForPhysics(ex, ey);
-                  }
-                }
-              }
-            }
-          }
-        }
-        
-        this.projectiles.splice(i, 1);
-      }
-    }
-  }
-  
-  async setupMobileControls() {
-    const nipplejs = await import('https://esm.sh/nipplejs@0.10.1');
-    
-    const mobileControls = document.getElementById('mobile-controls');
-    mobileControls.style.display = 'block';
-    
-    const joystick = nipplejs.create({
-      zone: mobileControls,
-      mode: 'static',
-      position: { left: '50%', top: '50%' },
-      color: 'white',
-      size: 120
-    });
-    
-    joystick.on('move', (evt, data) => {
-      const angle = data.angle.degree;
-      const force = Math.min(data.force, 2) / 2;
-      
-      this.player.keys.left = false;
-      this.player.keys.right = false;
-      
-      if (force > 0.3) {
-        if (angle > 135 || angle < 45) {
-          this.player.keys.right = true;
-        }
-        if (angle > 45 && angle < 135) {
-          this.player.keys.jump = true;
-        }
-        if (angle > 135 && angle < 225) {
-          this.player.keys.left = true;
-        }
-      }
-    });
-    
-    joystick.on('end', () => {
-      this.player.keys.left = false;
-      this.player.keys.right = false;
-      this.player.keys.jump = false;
-    });
-  }
+  // removed handleMiningStart() - moved to InputManager
+  // removed throwProjectile() - moved to ProjectileManager
+  // removed handleMiningMove() - moved to InputManager
+  // removed handleMiningEnd() - moved to InputManager
+  // removed updateMiningTarget() - moved to InputManager
+  // removed updateProjectiles() - moved to ProjectileManager
+  // removed setupMobileControls() - moved to InputManager
   
   async generateWorld() {
     let attempts = 0;
@@ -362,69 +86,7 @@ class WorldManager {
     this.displayMaterialCounts();
   }
   
-  spawnCrates(materialMap) {
-    const crates = [];
-    const crateSpacing = 80; // Average spacing between crates
-    
-    // Spawn crates in a grid pattern with randomization
-    for (let y = 50; y < this.worldHeight - 10; y += crateSpacing) {
-      for (let x = 50; x < this.worldWidth - 10; x += crateSpacing) {
-        // Add randomness to position
-        const rx = x + Math.floor((Math.random() - 0.5) * crateSpacing * 0.8);
-        const ry = y + Math.floor((Math.random() - 0.5) * crateSpacing * 0.8);
-        
-        // Check if this is air and has ground below
-        if (rx >= 0 && rx < this.worldWidth - 8 && ry >= 0 && ry < this.worldHeight - 8) {
-          let canPlace = true;
-          
-          // Check if 8x8 area is air
-          for (let cy = 0; cy < 8 && canPlace; cy++) {
-            for (let cx = 0; cx < 8 && canPlace; cx++) {
-              const mat = materialMap[ry + cy][rx + cx];
-              if (mat !== 'air') {
-                canPlace = false;
-              }
-            }
-          }
-          
-          // Check if there's ground below (within 20 pixels)
-          if (canPlace) {
-            let hasGround = false;
-            for (let checkDepth = 8; checkDepth < 28; checkDepth++) {
-              if (ry + checkDepth >= this.worldHeight) break;
-              
-              for (let cx = 0; cx < 8; cx++) {
-                const below = materialMap[ry + checkDepth][rx + cx];
-                if (below !== 'air' && below !== 'water') {
-                  hasGround = true;
-                  break;
-                }
-              }
-              
-              if (hasGround) break;
-            }
-            
-            if (hasGround) {
-              // Random tool type
-              const tools = ['shovel', 'pickaxe', 'axe'];
-              const tool = tools[Math.floor(Math.random() * tools.length)];
-              
-              crates.push({
-                x: rx,
-                y: ry,
-                width: 8,
-                height: 8,
-                tool: tool,
-                hasBomb: true // Always has a bomb
-              });
-            }
-          }
-        }
-      }
-    }
-    
-    return crates;
-  }
+  // removed spawnCrates() - moved to CrateManager
   
   startGame() {
     this.gameMode = true;
@@ -468,7 +130,7 @@ class WorldManager {
     // Setup mobile controls if on mobile
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     if (isMobile) {
-      this.setupMobileControls();
+      this.inputManager.setupMobileControls();
     }
     
     // Start game loop
@@ -581,7 +243,7 @@ class WorldManager {
     
     // Layer 10: Spawn crates
     this.statusEl.textContent = 'Pass 10: Placing crates...';
-    this.crates = this.spawnCrates(materialMap);
+    this.crateManager.spawnCrates(materialMap);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     

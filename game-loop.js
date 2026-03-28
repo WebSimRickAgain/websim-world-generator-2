@@ -44,7 +44,7 @@ export class GameLoop {
     this.wm.camera.y = Math.max(0, Math.min(this.wm.worldHeight - this.wm.renderer.viewHeight, this.wm.camera.y));
     
     // Update projectiles
-    this.wm.updateProjectiles(deltaTime);
+    this.wm.projectileManager.update(deltaTime);
     
     // Mining or placing
     if (this.wm.mining) {
@@ -112,7 +112,7 @@ export class GameLoop {
     }
     
     // Check for crate collisions
-    this.checkCrateCollisions();
+    this.wm.crateManager.checkCollisions();
     
     // Check for floating blocks periodically
     this.physics.checkFloatingBlocks();
@@ -144,33 +144,5 @@ export class GameLoop {
   // removed updateTemperatures() - moved to TemperatureSystem
   // removed updateFire() - moved to FireSystem
   // removed updateSmoke() - moved to FireSystem
-  
-  checkCrateCollisions() {
-    if (!this.wm.crates) return;
-    
-    const playerBounds = {
-      x: this.wm.player.x,
-      y: this.wm.player.y,
-      width: this.wm.player.width,
-      height: this.wm.player.height
-    };
-    
-    for (let i = this.wm.crates.length - 1; i >= 0; i--) {
-      const crate = this.wm.crates[i];
-      
-      if (playerBounds.x < crate.x + crate.width &&
-          playerBounds.x + playerBounds.width > crate.x &&
-          playerBounds.y < crate.y + crate.height &&
-          playerBounds.y + playerBounds.height > crate.y) {
-        
-        this.wm.player.addToInventory(crate.tool, 1);
-        
-        if (crate.hasBomb) {
-          this.wm.player.addToInventory('bomb', 1);
-        }
-        
-        this.wm.crates.splice(i, 1);
-      }
-    }
-  }
+  // removed checkCrateCollisions() - moved to CrateManager
 }

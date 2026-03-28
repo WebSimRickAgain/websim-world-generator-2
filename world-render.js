@@ -91,8 +91,8 @@ export class WorldRenderer {
     }
     
     // Render crates
-    if (this.wm.crates) {
-      for (const crate of this.wm.crates) {
+    if (this.wm.crateManager.crates) {
+      for (const crate of this.wm.crateManager.crates) {
         // Only render if in view
         if (crate.x + crate.width >= startX && crate.x < endX &&
             crate.y + crate.height >= startY && crate.y < endY) {
@@ -116,8 +116,8 @@ export class WorldRenderer {
     }
     
     // Render projectiles
-    if (this.wm.projectiles) {
-      for (const proj of this.wm.projectiles) {
+    if (this.wm.projectileManager.projectiles) {
+      for (const proj of this.wm.projectileManager.projectiles) {
         const screenX = Math.floor(proj.x - startX);
         const screenY = Math.floor(proj.y - startY);
         
