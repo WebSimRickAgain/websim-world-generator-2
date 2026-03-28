@@ -2,8 +2,8 @@ export class Player {
   constructor(x, y) {
     this.x = x;
     this.y = y;
-    this.width = 8;
-    this.height = 16;
+    this.width = 4;
+    this.height = 8;
     
     this.vx = 0;
     this.vy = 0;
@@ -20,10 +20,10 @@ export class Player {
       miningSpeed: 1.0,
       diggingSpeed: 1.0,
       cuttingSpeed: 1.0,
-      miningRange: 60, // pixels from center
+      miningRange: 40, // pixels from center
       
       // Collection
-      collectionRange: 80 // pixels from center for auto-pickup
+      collectionRange: 50 // pixels from center for auto-pickup
     };
     
     this.onGround = false;

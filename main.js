@@ -325,7 +325,7 @@ class WorldManager {
     let spawnY = 0;
     for (let y = 0; y < this.worldHeight; y++) {
       if (this.materialMap[y][spawnX] !== 'air' && this.materialMap[y][spawnX] !== 'water') {
-        spawnY = y - 40;
+        spawnY = y - 20;
         break;
       }
     }
