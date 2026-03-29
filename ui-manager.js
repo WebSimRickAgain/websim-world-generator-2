@@ -1,6 +1,5 @@
-import { BagUIManager } from './bag-ui.js';
-import { InventoryUIManager } from './inventory-ui.js';
-import { HotbarUIManager } from './hotbar-ui.js';
+import { InventoryUI } from './inventory-ui.js';
+import { HotbarUI } from './hotbar-ui.js';
 
 export class UIManager {
   constructor(canvas, player, magicBag) {
@@ -9,22 +8,19 @@ export class UIManager {
     this.magicBag = magicBag;
     this.inventoryOpen = false;
     
-    this.inventoryButtonBounds = null;
+    this.inventoryUI = new InventoryUI(this);
+    this.hotbarUI = new HotbarUI(this);
     
-    this.bagUI = new BagUIManager(this);
-    this.inventoryUI = new InventoryUIManager(this);
-    this.hotbarUI = new HotbarUIManager(this);
-    
-    this.bagUI.updateBagSimulation();
+    this.inventoryUI.updateBagSimulation();
   }
   
-  // removed updateBagSimulation() - moved to BagUIManager
-  // removed handleInventorySlotClick() - moved to InventoryUIManager
+  // removed updateBagSimulation() - moved to InventoryUI
+  // removed handleInventorySlotClick() - moved to InventoryUI
   
   toggleInventory() {
     this.inventoryOpen = !this.inventoryOpen;
     if (this.inventoryOpen) {
-      this.bagUI.updateBagSimulation();
+      this.inventoryUI.updateBagSimulation();
     }
   }
   
@@ -32,65 +28,33 @@ export class UIManager {
     this.inventoryOpen = false;
   }
   
-  // removed handleBagAreaClick() - moved to BagUIManager
+  // removed handleBagAreaClick() - moved to InventoryUI
 
   checkUIClick(px, py) {
-    if (this.inventoryButtonBounds) {
-      const btn = this.inventoryButtonBounds;
-      if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
-        this.toggleInventory();
-        return true;
-      }
+    if (this.inventoryUI.checkClick(px, py)) {
+      return true;
     }
     
-    if (this.inventoryOpen) {
-      if (this.bagUI.checkClick(px, py)) return true;
-      if (this.inventoryUI.checkClick(px, py)) return true;
+    if (this.hotbarUI.checkClick(px, py)) {
+      return true;
     }
-    
-    if (this.hotbarUI.checkClick(px, py)) return true;
     
     return false;
   }
   
-  renderInventoryButton() {
-    const ctx = this.canvas.getContext('2d');
-    ctx.save();
-    
-    const btnSize = 40;
-    const margin = 10;
-    
-    // Inventory button
-    ctx.fillStyle = this.inventoryOpen ? 'rgba(100, 100, 100, 0.9)' : 'rgba(60, 60, 60, 0.8)';
-    ctx.fillRect(margin, margin, btnSize, btnSize);
-    
-    ctx.strokeStyle = this.inventoryOpen ? '#fff' : '#888';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(margin, margin, btnSize, btnSize);
-    
-    ctx.fillStyle = '#fff';
-    const iconSize = 8;
-    const iconSpacing = 4;
-    ctx.fillRect(margin + 10, margin + 10, iconSize, iconSize);
-    ctx.fillRect(margin + 10 + iconSize + iconSpacing, margin + 10, iconSize, iconSize);
-    ctx.fillRect(margin + 10, margin + 10 + iconSize + iconSpacing, iconSize, iconSize);
-    ctx.fillRect(margin + 10 + iconSize + iconSpacing, margin + 10 + iconSize + iconSpacing, iconSize, iconSize);
-    
-    this.inventoryButtonBounds = { x: margin, y: margin, width: btnSize, height: btnSize };
-    
-    ctx.restore();
-  }
+  // removed renderInventoryButton() - moved to InventoryUI
   
-  // removed renderInventoryPanel() - moved to InventoryUIManager
-  // removed renderHotbar() - moved to HotbarUIManager
+  // removed renderInventoryPanel() - moved to InventoryUI
+  
+  // removed renderHotbar() - moved to HotbarUI
 
   render() {
     this.hotbarUI.render();
     
     if (this.inventoryOpen) {
-      this.inventoryUI.render();
+      this.inventoryUI.renderInventoryPanel();
     }
     
-    this.renderInventoryButton();
+    this.inventoryUI.renderInventoryButton();
   }
 }
