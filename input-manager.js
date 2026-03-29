@@ -72,7 +72,7 @@ export class InputManager {
     });
     
     // Unified pointer controls for UI and mining
-    const handlePointerDown = (e, clientX, clientY) => {
+    const handlePointerDown = (e, clientX, clientY, isRightClick = false) => {
       if (!this.wm.gameMode) return;
       
       const rect = this.wm.canvas.getBoundingClientRect();
@@ -87,17 +87,26 @@ export class InputManager {
       }
       
       // Start mining if no UI was clicked
-      this.handleMiningStart(clientX, clientY);
+      this.handleMiningStart(clientX, clientY, isRightClick);
     };
 
-    this.wm.canvas.addEventListener('mousedown', (e) => handlePointerDown(e, e.clientX, e.clientY));
+    this.wm.canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    this.wm.canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2) {
+        handlePointerDown(e, e.clientX, e.clientY, true);
+      } else if (e.button === 0) {
+        handlePointerDown(e, e.clientX, e.clientY, false);
+      }
+    });
     this.wm.canvas.addEventListener('mousemove', (e) => this.handleMiningMove(e.clientX, e.clientY));
     this.wm.canvas.addEventListener('mouseup', () => this.handleMiningEnd());
     this.wm.canvas.addEventListener('mouseleave', () => this.handleMiningEnd());
     
     this.wm.canvas.addEventListener('touchstart', (e) => {
       e.preventDefault();
-      handlePointerDown(e, e.touches[0].clientX, e.touches[0].clientY);
+      const isRightClick = e.touches.length > 1; // Two-finger tap
+      handlePointerDown(e, e.touches[0].clientX, e.touches[0].clientY, isRightClick);
     }, { passive: false });
     
     this.wm.canvas.addEventListener('touchmove', (e) => {
@@ -108,12 +117,13 @@ export class InputManager {
     this.wm.canvas.addEventListener('touchend', () => this.handleMiningEnd());
   }
   
-  handleMiningStart(clientX, clientY) {
+  handleMiningStart(clientX, clientY, isRightClick = false) {
+    this.isRightClicking = isRightClick;
     // Check if we're throwing
     const selectedItem = this.wm.player ? this.wm.player.getSelectedItem() : null;
     const toolInfo = selectedItem ? this.wm.player.getToolInfo(selectedItem.material) : null;
     
-    if (toolInfo && toolInfo.actionType === 'throw') {
+    if (!isRightClick && toolInfo && toolInfo.actionType === 'throw') {
       this.wm.projectileManager.throwProjectile(clientX, clientY);
       return;
     }
@@ -129,6 +139,7 @@ export class InputManager {
   
   handleMiningEnd() {
     this.wm.mining = false;
+    this.isRightClicking = false;
     if (this.wm.player) {
       this.wm.player.stopMining();
     }
@@ -147,7 +158,7 @@ export class InputManager {
     const worldX = Math.floor(screenX + this.wm.camera.x);
     const worldY = Math.floor(screenY + this.wm.camera.y);
     
-    this.wm.player.startMining(worldX, worldY, this.wm.getMaterial, this.wm.materialMap, this.wm.worldWidth, this.wm.worldHeight);
+    this.wm.player.startMining(worldX, worldY, this.wm.getMaterial, this.wm.materialMap, this.wm.worldWidth, this.wm.worldHeight, this.isRightClicking);
   }
   
   async setupMobileControls() {

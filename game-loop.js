@@ -76,7 +76,7 @@ export class GameLoop {
             const selectedItem = this.wm.player.getSelectedItem();
             if (selectedItem) {
               const toolInfo = this.wm.player.getToolInfo(selectedItem.material);
-              if (toolInfo && (toolInfo.actionType === 'place' || toolInfo.actionType === 'brush')) {
+              if (result.consumeItem || (toolInfo && (toolInfo.actionType === 'place' || toolInfo.actionType === 'brush'))) {
                 selectedItem.count--;
                 if (selectedItem.count <= 0) {
                   this.wm.player.hotbar[this.wm.player.selectedSlot] = null;

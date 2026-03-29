@@ -232,62 +232,12 @@ export class Player {
         placesBlock: 'fire',
         brushSize: 1
       },
-      dirt: {
-        actionType: 'brush',
-        placesBlock: 'dirt',
-        brushSize: 1
-      },
-      stone: {
-        actionType: 'brush',
-        placesBlock: 'stone',
-        brushSize: 1
-      },
-      sand: {
-        actionType: 'brush',
-        placesBlock: 'sand',
-        brushSize: 1
-      },
-      snow: {
-        actionType: 'brush',
-        placesBlock: 'snow',
-        brushSize: 1
-      },
-      wood: {
-        actionType: 'brush',
-        placesBlock: 'wood',
-        brushSize: 1
-      },
-      glass: {
-        actionType: 'brush',
-        placesBlock: 'glass',
-        brushSize: 1
-      },
-      water: {
-        actionType: 'brush',
-        placesBlock: 'water',
-        brushSize: 1
-      },
-      lava: {
-        actionType: 'brush',
-        placesBlock: 'lava',
-        brushSize: 1
-      },
       bucket: {
         actionType: 'mine',
         radius: 0,
         speedMultiplier: 5,
         materials: ['water', 'lava'],
         speedStat: 'miningSpeed'
-      },
-      grassSeed: {
-        actionType: 'brush',
-        placesBlock: 'grassSeed',
-        brushSize: 1
-      },
-      plank: {
-        actionType: 'brush',
-        placesBlock: 'plank',
-        brushSize: 1
       }
     };
     
@@ -299,9 +249,7 @@ export class Player {
     const selectedItem = this.getSelectedItem();
     if (!selectedItem) return;
     
-    const toolInfo = this.getToolInfo(selectedItem.material);
-    if (!toolInfo || toolInfo.actionType !== 'brush') return;
-    
+    // Allow any item to be a brush now for painting materials
     if (!selectedItem.brushSize) {
       selectedItem.brushSize = 1;
     }
@@ -311,17 +259,27 @@ export class Player {
     selectedItem.brushSize = sizes[nextIndex];
   }
   
-  startMining(worldX, worldY, getMaterial, worldMap, worldWidth, worldHeight) {
+  startMining(worldX, worldY, getMaterial, worldMap, worldWidth, worldHeight, isRightClick = false) {
     const selectedItem = this.getSelectedItem();
     const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
     
     // Handle throw action (bombs)
-    if (toolInfo && toolInfo.actionType === 'throw') {
+    if (!isRightClick && toolInfo && toolInfo.actionType === 'throw') {
       return; // Throwing is handled instantly, not a mining action
     }
+
+    // Right click drops/paints with material
+    if (isRightClick && selectedItem) {
+      const isTool = toolInfo && (toolInfo.actionType === 'mine' || toolInfo.actionType === 'throw');
+      if (!isTool) {
+        this.miningTarget = { x: worldX, y: worldY, actionType: 'place_material' };
+        this.miningProgress = 0; // Instant placement
+        return;
+      }
+    }
     
-    // Handle brush placement
-    if (toolInfo && (toolInfo.actionType === 'brush' || toolInfo.actionType === 'place')) {
+    // Handle brush placement (left click)
+    if (!isRightClick && toolInfo && (toolInfo.actionType === 'brush' || toolInfo.actionType === 'place')) {
       this.miningTarget = { x: worldX, y: worldY, actionType: toolInfo.actionType };
       this.miningProgress = 0;
       return;
@@ -413,15 +371,27 @@ export class Player {
     }
     
     // Handle placement actions
-    if (actionType === 'place' || actionType === 'brush') {
-      if (toolInfo && toolInfo.placesBlock) {
-        const brushSize = actionType === 'brush' ? (selectedItem.brushSize || toolInfo.brushSize || 1) : 1;
+    if (actionType === 'place' || actionType === 'brush' || actionType === 'place_material') {
+      let placesBlock = null;
+      let brushSize = 1;
+
+      if (actionType === 'place_material') {
+        placesBlock = selectedItem.material;
+        brushSize = selectedItem.brushSize || 1;
+      } else if (toolInfo && toolInfo.placesBlock) {
+        placesBlock = toolInfo.placesBlock;
+        brushSize = actionType === 'brush' ? (selectedItem.brushSize || toolInfo.brushSize || 1) : 1;
+      }
+
+      if (placesBlock) {
         const results = [];
+        let itemsAvailable = selectedItem.count;
         
         // Place blocks in brush pattern
         const halfSize = Math.floor(brushSize / 2);
         for (let dy = -halfSize; dy < brushSize - halfSize; dy++) {
           for (let dx = -halfSize; dx < brushSize - halfSize; dx++) {
+            if (itemsAvailable <= 0) break;
             const px = x + dx;
             const py = y + dy;
             
@@ -432,8 +402,10 @@ export class Player {
                   x: px, 
                   y: py, 
                   material: targetMat, 
-                  placeBlock: toolInfo.placesBlock 
+                  placeBlock: placesBlock,
+                  consumeItem: true
                 });
+                itemsAvailable--;
               }
             }
           }

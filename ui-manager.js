@@ -476,8 +476,7 @@ export class UIManager {
         ctx.fillText(`×${item.count}`, x + 4 * scale, y + slotSize * 0.75);
         
         // Show brush size if applicable
-        const toolInfo = this.player.getToolInfo(item.material);
-        if (toolInfo && toolInfo.actionType === 'brush' && item.brushSize) {
+        if (item.brushSize && item.brushSize > 1) {
           ctx.font = `${Math.max(7, 9 * scale)}px monospace`;
           ctx.fillStyle = '#aaa';
           ctx.fillText(`${item.brushSize}x${item.brushSize}`, x + 4 * scale, y + slotSize * 0.95);
