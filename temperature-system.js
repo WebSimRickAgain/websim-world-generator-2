@@ -21,11 +21,16 @@ export class TemperatureSystem {
         const material = getMaterial(materialId);
         const currentTemp = this.wm.temperatureMap[y][x];
         
-        // Heat sources
-        if (material.temperature) {
+        // Cellular Automata Heat Transfer
+        const isActiveHeatSource = materialId === 'fire' || materialId === 'lava';
+        
+        if (isActiveHeatSource) {
+          // Active heat sources maintain their temperature
           newTemps[y][x] = material.temperature;
+        } else {
+          // Calculate heat transfer from all neighbors
+          let heatReceived = 0;
           
-          // Spread heat to neighbors
           for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
               if (dx === 0 && dy === 0) continue;
@@ -35,28 +40,33 @@ export class TemperatureSystem {
               
               if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
                 const neighborTemp = this.wm.temperatureMap[ny][nx];
-                const heatTransfer = (material.temperature - neighborTemp) * 0.15;
-                newTemps[ny][nx] = Math.max(newTemps[ny][nx], neighborTemp + heatTransfer);
+                // Diagonal neighbors transfer slightly less heat
+                const distanceFactor = (dx !== 0 && dy !== 0) ? 0.707 : 1.0;
+                // Base conductivity
+                const conductivity = 0.08 * distanceFactor; 
+                
+                heatReceived += (neighborTemp - currentTemp) * conductivity;
               }
             }
           }
-        } else {
-          // Cool down toward ambient
-          const coolingRate = 0.95;
-          newTemps[y][x] = 20 + (currentTemp - 20) * coolingRate;
+          
+          let conductedTemp = currentTemp + heatReceived;
+          // Cool down toward ambient (20C)
+          const coolingRate = 0.95; 
+          newTemps[y][x] = 20 + (conductedTemp - 20) * coolingRate;
         }
         
         // Material transformations
-        this.handleMaterialTransformations(x, y, materialId, currentTemp);
+        this.handleMaterialTransformations(x, y, materialId, newTemps[y][x]);
         
         // Special material interactions
         this.handleWaterDirtMudInteraction(x, y, materialId);
-        this.handleMudDrying(x, y, materialId, currentTemp);
+        this.handleMudDrying(x, y, materialId, newTemps[y][x]);
         this.handleSnowCooling(x, y, materialId, newTemps);
         this.handleWaterFreezing(x, y, materialId, newTemps);
         
         // Check for ignition
-        this.handleIgnition(x, y, materialId, currentTemp);
+        this.handleIgnition(x, y, materialId, newTemps[y][x]);
       }
     }
     
