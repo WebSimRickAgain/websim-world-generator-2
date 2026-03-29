@@ -106,34 +106,78 @@ export class WorldGenerator {
         elevationMultiplier = 1.0 - (taperProgress * taperProgress * taperProgress);
       }
       
-      let surfaceY;
-      if (biome === 'ocean') {
-        // Ocean floor below water
-        surfaceY = waterLevel + Math.floor(value * 30) + 20;
-      } else if (biome === 'desert') {
-        // Flatter desert terrain with island slope
-        const baseHeight = value * 15 + 5;
-        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
-      } else if (biome === 'snow') {
-        // Higher mountains with island slope
-        const baseHeight = value * 40 + 20;
-        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
-      } else if (biome === 'plains') {
-        // Flatter plains with island slope
-        const baseHeight = value * 10 + 5;
-        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
+      // Define biome-specific height generators
+      const getBiomeHeight = (b, v) => {
+        if (b === 'ocean') return waterLevel + Math.floor(v * 30) + 20;
+        if (b === 'desert') return waterLevel - Math.floor((v * 15 + 5) * elevationMultiplier);
+        if (b === 'snow') return waterLevel - Math.floor((v * 40 + 20) * elevationMultiplier);
+        if (b === 'plains') return waterLevel - Math.floor((v * 10 + 5) * elevationMultiplier);
+        return waterLevel - Math.floor((v * 25 + 10) * elevationMultiplier); // forest
+      };
+
+      // Determine blending weights
+      const blendDist = 120;
+      let primaryBiome = biome;
+      let secondaryBiome = null;
+      let blendWeight = 1.0;
+
+      // Find distance to biome boundaries
+      const innerWidthDist = this.width - (oceanWidth * 2);
+      
+      if (x >= oceanWidth && x < this.width - oceanWidth) {
+        const localX = x - oceanWidth;
+        const sectionLength = innerWidthDist / 5; // 5 land biome sections
+        const sectionIndex = localX / sectionLength;
+        const distToPrev = (localX % sectionLength);
+        const distToNext = sectionLength - distToPrev;
+        
+        if (distToPrev < blendDist) {
+          blendWeight = 0.5 + (distToPrev / blendDist) * 0.5;
+          const biomes = ['snow', 'forest', 'plains', 'forest', 'desert'];
+          const idx = Math.floor(sectionIndex);
+          secondaryBiome = biomes[Math.max(0, idx - 1)];
+          if (idx === 0) secondaryBiome = 'ocean';
+        } else if (distToNext < blendDist) {
+          blendWeight = 0.5 + (distToNext / blendDist) * 0.5;
+          const biomes = ['snow', 'forest', 'plains', 'forest', 'desert'];
+          const idx = Math.floor(sectionIndex);
+          secondaryBiome = biomes[Math.min(4, idx + 1)];
+          if (idx === 4) secondaryBiome = 'ocean';
+        }
+      } else if (x < oceanWidth) {
+        const distToNext = oceanWidth - x;
+        if (distToNext < blendDist) {
+          blendWeight = 0.5 + (distToNext / blendDist) * 0.5;
+          secondaryBiome = 'snow';
+        }
       } else {
-        // Forest - rolling hills with island slope
-        const baseHeight = value * 25 + 10;
-        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
+        const distToPrev = x - (this.width - oceanWidth);
+        if (distToPrev < blendDist) {
+          blendWeight = 0.5 + (distToPrev / blendDist) * 0.5;
+          secondaryBiome = 'desert';
+        }
+      }
+
+      let surfaceY;
+      if (secondaryBiome && blendWeight < 1.0) {
+        const h1 = getBiomeHeight(primaryBiome, value);
+        const h2 = getBiomeHeight(secondaryBiome, value);
+        
+        // Smoothstep interpolation
+        const t = (blendWeight - 0.5) * 2;
+        const smoothT = t * t * (3 - 2 * t);
+        
+        surfaceY = Math.floor(h2 + (h1 - h2) * smoothT);
+      } else {
+        surfaceY = getBiomeHeight(primaryBiome, value);
       }
       
       heights.push({ y: surfaceY, biome, waterLevel });
     }
     
-    // Smooth the surface heights to remove hard edges
+    // Smooth the surface heights to remove micro bumps
     const smoothed = [];
-    const smoothWindow = 15; // Larger smooth window for gentler slopes
+    const smoothWindow = 8; // Reduced since we're blending heights organically
     
     for (let x = 0; x < this.width; x++) {
       let sum = 0;
@@ -192,12 +236,19 @@ export class WorldGenerator {
     for (let y = 0; y < this.height; y++) {
       const row = [];
       for (let x = 0; x < this.width; x++) {
-        const { y: surfaceY, biome, waterLevel } = surfaceHeights[x];
+        const { y: surfaceY, waterLevel } = surfaceHeights[x];
         const depth = y - surfaceY;
         
         // Use smoother, larger-scale noise for depth variation
         const depthVariation = this.detailNoise(x * 0.015, y * 0.015) * 15;
         const variedDepth = depth + depthVariation;
+        
+        // Warp the X coordinate for biome lookup to create organic, non-vertical boundaries
+        // Scale the warp by depth so the surface materials strictly match the terrain biome
+        const warpFactor = Math.min(1, Math.max(0, depth / 40)); 
+        const biomeWarp = Math.floor(this.biomeNoise(x * 0.01, y * 0.02) * 150 * warpFactor);
+        const warpedX = Math.max(0, Math.min(this.width - 1, x + biomeWarp));
+        const biome = surfaceHeights[warpedX].biome;
         
         let material = 'air';
         
@@ -309,34 +360,76 @@ export class WorldGenerator {
   
   // Blend surface geology between biomes
   refineSurfaceTransitions(materialMap, surfaceHeights) {
-    const blendWidth = 30;
+    const blendWidth = 60; // Wider surface blending
     
-    for (let x = 1; x < this.width - 1; x++) {
-      const { y: surfaceY, biome } = surfaceHeights[x];
-      const prevBiome = surfaceHeights[x - 1].biome;
-      const nextBiome = surfaceHeights[x + 1].biome;
+    // Find all biome boundaries
+    const boundaries = [];
+    for (let x = 1; x < this.width; x++) {
+      if (surfaceHeights[x].biome !== surfaceHeights[x - 1].biome) {
+        boundaries.push({
+          x: x,
+          leftBiome: surfaceHeights[x - 1].biome,
+          rightBiome: surfaceHeights[x].biome
+        });
+      }
+    }
+    
+    // Apply organic dithering around boundaries
+    for (const boundary of boundaries) {
+      const startX = Math.max(0, boundary.x - blendWidth);
+      const endX = Math.min(this.width - 1, boundary.x + blendWidth);
       
-      // Detect biome boundaries
-      if (biome !== prevBiome || biome !== nextBiome) {
-        const transitionDepth = 15;
-        
-        // Use noise for smoother transitions
-        const transitionNoise = this.detailNoise(x * 0.08, surfaceY * 0.08);
+      for (let x = startX; x <= endX; x++) {
+        const { y: surfaceY } = surfaceHeights[x];
+        const transitionDepth = 30 + Math.floor(this.detailNoise(x * 0.05, 0) * 10);
         
         for (let y = surfaceY; y < surfaceY + transitionDepth; y++) {
-          if (y >= 0 && y < this.height) {
+          if (y >= 0 && y < this.height && materialMap[y][x] !== 'air' && materialMap[y][x] !== 'water') {
             const current = materialMap[y][x];
-            const depthFactor = (y - surfaceY) / transitionDepth;
             
-            // Blend materials at boundaries using noise instead of random
-            if (current === 'grass' && (prevBiome === 'desert' || nextBiome === 'desert')) {
-              if (transitionNoise > 0.5 - depthFactor * 0.3) materialMap[y][x] = 'sand';
-            } else if (current === 'grass' && (prevBiome === 'snow' || nextBiome === 'snow')) {
-              if (transitionNoise > 0.6 - depthFactor * 0.2) materialMap[y][x] = 'snow';
-            } else if (current === 'sand' && (prevBiome !== 'desert' && prevBiome !== 'ocean' && nextBiome !== 'ocean' && nextBiome !== 'desert')) {
-              if (transitionNoise > 0.55 - depthFactor * 0.25) materialMap[y][x] = 'dirt';
-            } else if (current === 'snow' && (prevBiome !== 'snow' && nextBiome !== 'snow')) {
-              if (transitionNoise > 0.5 - depthFactor * 0.3) materialMap[y][x] = 'grass';
+            // Dist goes from -1 (left edge) to 1 (right edge)
+            const distFromBoundary = (x - boundary.x) / blendWidth;
+            
+            // Generate a noise value between -1 and 1
+            const noiseVal = this.detailNoise(x * 0.1, y * 0.1);
+            
+            let shouldSwap = false;
+            if (distFromBoundary < 0) {
+              // On left side, mix right biome materials as we get closer to boundary (dist = 0)
+              if (noiseVal > -distFromBoundary - 0.2) shouldSwap = true;
+            } else {
+              // On right side, mix left biome materials as we get closer to boundary (dist = 0)
+              if (noiseVal < -distFromBoundary + 0.2) shouldSwap = true;
+            }
+            
+            if (shouldSwap) {
+              const targetBiome = distFromBoundary < 0 ? boundary.rightBiome : boundary.leftBiome;
+              const depthFactor = y - surfaceY;
+              
+              let newMat = current;
+              
+              // Select appropriate material based on target biome and depth
+              if (depthFactor < 4) {
+                if (targetBiome === 'desert' || targetBiome === 'ocean') newMat = 'sand';
+                else if (targetBiome === 'snow') newMat = 'snow';
+                else newMat = 'grass';
+              } else if (depthFactor < 12) {
+                if (targetBiome === 'desert' || targetBiome === 'ocean') newMat = 'sand';
+                else if (targetBiome === 'snow') newMat = 'packedSnow';
+                else if (targetBiome === 'plains') newMat = 'dirt';
+                else newMat = 'dirt';
+              } else {
+                if (targetBiome === 'desert') newMat = 'sandstone';
+                else if (targetBiome === 'snow') newMat = 'packedSnow';
+                else if (targetBiome === 'plains') newMat = 'packedDirt';
+                else newMat = 'stone';
+              }
+              
+              // Safe replacement list to avoid messing up ores or caves
+              const surfaceMats = ['grass', 'dirt', 'sand', 'snow', 'packedSnow', 'packedDirt', 'sandstone', 'stone'];
+              if (surfaceMats.includes(current)) {
+                materialMap[y][x] = newMat;
+              }
             }
           }
         }
