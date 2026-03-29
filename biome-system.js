@@ -123,6 +123,15 @@ export const MATERIALS = {
     falling: false,
     isOre: true
   },
+  hellstone: {
+    name: 'Hellstone',
+    color: [100, 20, 20],
+    solid: true,
+    id: 'hellstone',
+    hardness: 8,
+    destructible: true,
+    falling: false
+  },
   fire: {
     name: 'Fire',
     color: [255, 100, 0],

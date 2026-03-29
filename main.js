@@ -222,14 +222,20 @@ class WorldManager {
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
 
-    // Layer 8: Ores
-    this.statusEl.textContent = 'Pass 8: Ore veins...';
+    // Layer 8: Hell
+    this.statusEl.textContent = 'Pass 8: Descending to Hell...';
+    materialMap = generator.addHellBiome(materialMap);
+    await this.worldRenderer.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+
+    // Layer 9: Ores
+    this.statusEl.textContent = 'Pass 9: Ore veins...';
     materialMap = generator.addOres(materialMap);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 9: Add water to ocean surfaces AFTER caves
-    this.statusEl.textContent = 'Pass 9: Filling oceans...';
+    // Layer 10: Add water to ocean surfaces AFTER caves
+    this.statusEl.textContent = 'Pass 10: Filling oceans...';
     for (let x = 0; x < this.worldWidth; x++) {
       const { y: surfaceY, biome, waterLevel } = surfaceHeights[x];
       if (biome === 'ocean') {
@@ -243,15 +249,15 @@ class WorldManager {
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 10: Plants and trees (AFTER water)
-    this.statusEl.textContent = 'Pass 10: Growing plants...';
+    // Layer 11: Plants and trees (AFTER water)
+    this.statusEl.textContent = 'Pass 11: Growing plants...';
     materialMap = generator.generatePlants(materialMap, surfaceHeights);
     this.materialMap = materialMap;
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
-    // Layer 11: Spawn crates
-    this.statusEl.textContent = 'Pass 11: Placing crates...';
+    // Layer 12: Spawn crates
+    this.statusEl.textContent = 'Pass 12: Placing crates...';
     this.crateManager.spawnCrates(materialMap);
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));

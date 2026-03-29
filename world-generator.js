@@ -383,6 +383,66 @@ export class WorldGenerator {
     return materialMap;
   }
 
+  // Generate Hell biome at the bottom of the world
+  addHellBiome(materialMap) {
+    const hellStartY = this.height - 250;
+    const hellTopCrust = this.height - 200;
+    const hellBottomCrust = this.height - 50;
+    const lavaLevel = this.height - 90;
+
+    for (let y = hellStartY; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        // 1. Transition into hell (replaces deepstone with hellstone gradually)
+        if (y < hellTopCrust) {
+          const depthFactor = (y - hellStartY) / (hellTopCrust - hellStartY);
+          const noiseVal = this.detailNoise(x * 0.05, y * 0.05);
+          if (noiseVal < depthFactor - 0.3) {
+            if (materialMap[y][x] !== 'air' && materialMap[y][x] !== 'water') {
+              materialMap[y][x] = 'hellstone';
+            }
+          }
+          continue;
+        }
+
+        // 2. Bottom crust
+        if (y >= hellBottomCrust) {
+          const noiseVal = this.detailNoise(x * 0.05, y * 0.05);
+          if (y > hellBottomCrust + 10 || noiseVal > -0.2) {
+            materialMap[y][x] = 'hellstone';
+            continue;
+          }
+        }
+
+        // 3. Top crust
+        if (y < hellTopCrust + 20) {
+          const noiseVal = this.detailNoise(x * 0.05, y * 0.05);
+          if (y < hellTopCrust + 5 || noiseVal > -0.2) {
+            materialMap[y][x] = 'hellstone';
+            continue;
+          }
+        }
+
+        // 4. Middle cavern
+        const n1 = this.caveNoise1(x * 0.015, y * 0.015);
+        const n2 = this.caveNoise2(x * 0.05, y * 0.05);
+
+        if (n1 + n2 * 0.4 > 0) {
+          // Open space
+          if (y > lavaLevel) {
+            materialMap[y][x] = 'lava';
+          } else {
+            materialMap[y][x] = 'air';
+          }
+        } else {
+          // Solid hellstone pillars
+          materialMap[y][x] = 'hellstone';
+        }
+      }
+    }
+
+    return materialMap;
+  }
+
   // Add ore deposits in veins
   addOres(materialMap) {
     const oreMap = materialMap.map(row => [...row]);
