@@ -93,11 +93,16 @@ export class GameLoop {
             const dy = y - this.wm.player.getCenterY();
             const distance = Math.sqrt(dx * dx + dy * dy);
             
+            let dropMaterial = material;
+            if (material === 'stone' || material === 'deepstone') {
+              dropMaterial = 'gravel';
+            }
+            
             if (distance <= this.wm.player.stats.collectionRange) {
-              this.wm.player.addToInventory(material, 1);
+              this.wm.player.addToInventory(dropMaterial, 1);
             } else {
               // Mark for physics to fall
-              this.markForPhysics(x, y);
+              this.physics.markForPhysics(x, y);
             }
             
             // Mark surrounding blocks for physics check

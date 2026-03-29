@@ -190,6 +190,15 @@ export const MATERIALS = {
     destructible: true,
     falling: true
   },
+  gravel: {
+    name: 'Gravel',
+    color: [140, 140, 145],
+    solid: true,
+    id: 'gravel',
+    hardness: 1.5,
+    destructible: true,
+    falling: true
+  },
   mud: {
     name: 'Mud',
     color: [101, 67, 33],
@@ -217,6 +226,19 @@ export const MATERIALS = {
     hardness: 1.5,
     destructible: true,
     falling: false
+  },
+  oil: {
+    name: 'Oil',
+    color: [20, 20, 20],
+    solid: false,
+    id: 'oil',
+    hardness: 0,
+    destructible: false,
+    falling: true,
+    flowSpeed: 1,
+    flammable: true,
+    burnTime: 300,
+    temperature: 20
   },
   smoke: {
     name: 'Smoke',
@@ -325,6 +347,7 @@ export const MATERIAL_TEMPERATURES = {
   gold: { meltPoint: 900, meltsTo: 'moltenGold', byproduct: 'slag', byproductChance: 0.2 },
   sand: { meltPoint: 1600, meltsTo: 'glass', byproduct: null, byproductChance: 0 },
   stone: { meltPoint: 1800, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
+  gravel: { meltPoint: 1200, meltsTo: 'stone', byproduct: null, byproductChance: 0 },
   coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 },
   water: { freezePoint: 0, freezesTo: 'ice' },
   ice: { meltPoint: 0, meltsTo: 'water' },
@@ -341,7 +364,8 @@ export const FLAMMABLE_MATERIALS = {
   wood: { ignitionTemp: 300, burnTime: 80, spreadsTo: ['wood', 'leaves'], producesAsh: true, producesSmoke: true },
   leaves: { ignitionTemp: 250, burnTime: 15, spreadsTo: ['leaves'], producesAsh: true, producesSmoke: true },
   fern: { ignitionTemp: 280, burnTime: 10, spreadsTo: [], producesAsh: true, producesSmoke: true },
-  plank: { ignitionTemp: 300, burnTime: 60, spreadsTo: ['wood', 'plank'], producesAsh: true, producesSmoke: true }
+  plank: { ignitionTemp: 300, burnTime: 60, spreadsTo: ['wood', 'plank'], producesAsh: true, producesSmoke: true },
+  oil: { ignitionTemp: 100, burnTime: 500, spreadsTo: ['oil'], producesAsh: false, producesSmoke: true }
 };
 
 // Biome requirements (for validation) - adjusted for structured generation

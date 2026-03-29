@@ -236,7 +236,7 @@ export class Player {
         actionType: 'mine',
         radius: 0,
         speedMultiplier: 5,
-        materials: ['water', 'lava'],
+        materials: ['water', 'lava', 'oil'],
         speedStat: 'miningSpeed'
       }
     };
@@ -365,7 +365,8 @@ export class Player {
     const toolInfo = selectedItem ? this.getToolInfo(selectedItem.material) : null;
     const toolTargetsMaterial = toolInfo && toolInfo.materials && toolInfo.materials.includes(materialId);
     
-    if (!material.destructible && !toolTargetsMaterial) {
+    // Only check destructibility if we're actually mining
+    if (actionType === 'mine' && !material.destructible && !toolTargetsMaterial) {
       this.miningTarget = null;
       return null;
     }

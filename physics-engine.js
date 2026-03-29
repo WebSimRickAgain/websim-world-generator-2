@@ -29,7 +29,7 @@ export class PhysicsEngine {
         const materialId = this.wm.materialMap[y][x];
         const material = getMaterial(materialId);
         
-        if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') && y < this.wm.worldHeight - 1) {
+        if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold' || materialId === 'oil') && y < this.wm.worldHeight - 1) {
           const below = this.wm.materialMap[y + 1][x];
           const belowMat = getMaterial(below);
           
@@ -38,7 +38,7 @@ export class PhysicsEngine {
           }
           
           // Fluids check for spreading
-          if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') {
+          if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold' || materialId === 'oil') {
             const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
             const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
             const lMat = getMaterial(left);
@@ -65,7 +65,7 @@ export class PhysicsEngine {
       
       const materialId = this.wm.materialMap[y][x];
       
-      if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') {
+      if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold' || materialId === 'oil') {
         fluidUpdates.push({ x, y, materialId });
       } else {
         solidUpdates.push({ x, y, materialId });
@@ -204,6 +204,15 @@ export class PhysicsEngine {
       
       const below = this.wm.materialMap[y + 1][x];
       const belowMat = getMaterial(below);
+      
+      // Special interaction: Gravel crushing ash into oil
+      if (materialId === 'gravel' && below === 'ash') {
+        this.wm.materialMap[y + 1][x] = 'oil';
+        this.markForPhysics(x, y + 1);
+        this.markForPhysics(x, y);
+        processed.add(`${x},${y}`);
+        continue;
+      }
       
       if (!belowMat.solid && below !== materialId) {
         this.wm.materialMap[y + 1][x] = materialId;

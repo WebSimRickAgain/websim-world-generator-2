@@ -35,6 +35,11 @@ export class MagicBag {
         requiresTemp: 1400
       },
       {
+        inputs: { gravel: 1 },
+        output: { stone: 1 },
+        requiresTemp: 1200
+      },
+      {
         inputs: { gold: 1 },
         output: { moltenGold: 1 },
         requiresTemp: 900
