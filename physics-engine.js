@@ -31,7 +31,9 @@ export class PhysicsEngine {
         
         if ((material.falling || materialId === 'dirt' || materialId === 'grass' || materialId === 'snow' || materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') && y < this.wm.worldHeight - 1) {
           const below = this.wm.materialMap[y + 1][x];
-          if (below === 'air' || (materialId === 'water' && below !== 'water')) {
+          const belowMat = getMaterial(below);
+          
+          if (!belowMat.solid || (materialId === 'water' && below !== 'water' && !belowMat.solid)) {
             this.physicsQueue.add(`${x},${y}`);
           }
           
@@ -39,7 +41,9 @@ export class PhysicsEngine {
           if (materialId === 'water' || materialId === 'lava' || materialId === 'moltenIron' || materialId === 'moltenGold') {
             const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
             const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
-            if (left === 'air' || right === 'air') {
+            const lMat = getMaterial(left);
+            const rMat = getMaterial(right);
+            if (!lMat.solid || !rMat.solid) {
               this.physicsQueue.add(`${x},${y}`);
             }
           }
@@ -82,13 +86,13 @@ export class PhysicsEngine {
       const belowMat = getMaterial(below);
       
       // Priority 1: Fall down
-      if (below === 'air' || (!belowMat.solid && below !== materialId)) {
+      if (!belowMat.solid && below !== materialId) {
         this.wm.materialMap[y + 1][x] = materialId;
-        this.wm.materialMap[y][x] = below === 'air' ? 'air' : below;
+        this.wm.materialMap[y][x] = below;
         
         const temp = this.wm.temperatureMap[y][x];
         this.wm.temperatureMap[y + 1][x] = temp;
-        this.wm.temperatureMap[y][x] = below === 'air' ? 20 : this.wm.temperatureMap[y + 1][x];
+        this.wm.temperatureMap[y][x] = below === 'air' ? 20 : temp;
         
         this.markForPhysics(x, y + 1);
         this.markForPhysics(x, y);
@@ -135,9 +139,12 @@ export class PhysicsEngine {
         }
       }
       
+      const lMat = getMaterial(left);
+      const rMat = getMaterial(right);
+      
       // Flow to lower level or spread if equal
-      const canFlowLeft = left === 'air' && (leftLevel < pressure || leftLevel === 0);
-      const canFlowRight = right === 'air' && (rightLevel < pressure || rightLevel === 0);
+      const canFlowLeft = !lMat.solid && left !== materialId && (leftLevel < pressure || leftLevel === 0);
+      const canFlowRight = !rMat.solid && right !== materialId && (rightLevel < pressure || rightLevel === 0);
       
       if (canFlowLeft && canFlowRight) {
         // Flow to the side with less fluid, or randomly if equal
@@ -145,38 +152,38 @@ export class PhysicsEngine {
         
         if (flowLeft) {
           this.wm.materialMap[y][x - 1] = materialId;
-          this.wm.materialMap[y][x] = 'air';
+          this.wm.materialMap[y][x] = left;
           const temp = this.wm.temperatureMap[y][x];
           this.wm.temperatureMap[y][x - 1] = temp;
-          this.wm.temperatureMap[y][x] = 20;
+          this.wm.temperatureMap[y][x] = left === 'air' ? 20 : temp;
           this.markForPhysics(x - 1, y);
           this.markForPhysics(x, y);
           processed.add(`${x - 1},${y}`);
         } else {
           this.wm.materialMap[y][x + 1] = materialId;
-          this.wm.materialMap[y][x] = 'air';
+          this.wm.materialMap[y][x] = right;
           const temp = this.wm.temperatureMap[y][x];
           this.wm.temperatureMap[y][x + 1] = temp;
-          this.wm.temperatureMap[y][x] = 20;
+          this.wm.temperatureMap[y][x] = right === 'air' ? 20 : temp;
           this.markForPhysics(x + 1, y);
           this.markForPhysics(x, y);
           processed.add(`${x + 1},${y}`);
         }
       } else if (canFlowLeft) {
         this.wm.materialMap[y][x - 1] = materialId;
-        this.wm.materialMap[y][x] = 'air';
+        this.wm.materialMap[y][x] = left;
         const temp = this.wm.temperatureMap[y][x];
         this.wm.temperatureMap[y][x - 1] = temp;
-        this.wm.temperatureMap[y][x] = 20;
+        this.wm.temperatureMap[y][x] = left === 'air' ? 20 : temp;
         this.markForPhysics(x - 1, y);
         this.markForPhysics(x, y);
         processed.add(`${x - 1},${y}`);
       } else if (canFlowRight) {
         this.wm.materialMap[y][x + 1] = materialId;
-        this.wm.materialMap[y][x] = 'air';
+        this.wm.materialMap[y][x] = right;
         const temp = this.wm.temperatureMap[y][x];
         this.wm.temperatureMap[y][x + 1] = temp;
-        this.wm.temperatureMap[y][x] = 20;
+        this.wm.temperatureMap[y][x] = right === 'air' ? 20 : temp;
         this.markForPhysics(x + 1, y);
         this.markForPhysics(x, y);
         processed.add(`${x + 1},${y}`);
@@ -196,8 +203,9 @@ export class PhysicsEngine {
       if (this.wm.materialMap[y][x] !== materialId) continue;
       
       const below = this.wm.materialMap[y + 1][x];
+      const belowMat = getMaterial(below);
       
-      if (below === 'air' || below === 'water') {
+      if (!belowMat.solid && below !== materialId) {
         this.wm.materialMap[y + 1][x] = materialId;
         this.wm.materialMap[y][x] = below;
         this.markForPhysics(x, y + 1);
@@ -210,29 +218,34 @@ export class PhysicsEngine {
       const left = x > 0 ? this.wm.materialMap[y][x - 1] : 'stone';
       const right = x < this.wm.worldWidth - 1 ? this.wm.materialMap[y][x + 1] : 'stone';
       
-      const canSlideLeft = (leftBelow === 'air' || leftBelow === 'water') && (left === 'air' || left === 'water');
-      const canSlideRight = (rightBelow === 'air' || rightBelow === 'water') && (right === 'air' || right === 'water');
+      const lbMat = getMaterial(leftBelow);
+      const rbMat = getMaterial(rightBelow);
+      const lMat = getMaterial(left);
+      const rMat = getMaterial(right);
+      
+      const canSlideLeft = !lbMat.solid && !lMat.solid && leftBelow !== materialId;
+      const canSlideRight = !rbMat.solid && !rMat.solid && rightBelow !== materialId;
       
       if (canSlideLeft && canSlideRight) {
         if (Math.random() < 0.5) {
           this.wm.materialMap[y + 1][x - 1] = materialId;
-          this.wm.materialMap[y][x] = left;
+          this.wm.materialMap[y][x] = leftBelow;
           this.markForPhysics(x - 1, y + 1);
           this.markForPhysics(x, y);
         } else {
           this.wm.materialMap[y + 1][x + 1] = materialId;
-          this.wm.materialMap[y][x] = right;
+          this.wm.materialMap[y][x] = rightBelow;
           this.markForPhysics(x + 1, y + 1);
           this.markForPhysics(x, y);
         }
       } else if (canSlideLeft) {
         this.wm.materialMap[y + 1][x - 1] = materialId;
-        this.wm.materialMap[y][x] = left;
+        this.wm.materialMap[y][x] = leftBelow;
         this.markForPhysics(x - 1, y + 1);
         this.markForPhysics(x, y);
       } else if (canSlideRight) {
         this.wm.materialMap[y + 1][x + 1] = materialId;
-        this.wm.materialMap[y][x] = right;
+        this.wm.materialMap[y][x] = rightBelow;
         this.markForPhysics(x + 1, y + 1);
         this.markForPhysics(x, y);
       }

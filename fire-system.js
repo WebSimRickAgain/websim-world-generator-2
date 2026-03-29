@@ -14,18 +14,29 @@ export class FireSystem {
 
   updateFire() {
     const toRemove = [];
+    const toAdd = new Map();
     
     for (const [key, burnTime] of this.fireBlocks.entries()) {
       const [x, y] = key.split(',').map(Number);
       
+      let cx = x;
+      let cy = y;
+      
       // Check if fire still exists
-      if (this.wm.materialMap[y][x] !== 'fire') {
-        toRemove.push(key);
-        continue;
+      if (this.wm.materialMap[cy][cx] !== 'fire') {
+        // Displaced upward by falling solids?
+        if (cy > 0 && this.wm.materialMap[cy - 1][cx] === 'fire' && !this.fireBlocks.has(`${cx},${cy - 1}`)) {
+          cy = cy - 1;
+          toRemove.push(key);
+          toAdd.set(`${cx},${cy}`, burnTime);
+        } else {
+          toRemove.push(key);
+          continue;
+        }
       }
       
       // Produce smoke
-      this.tryProduceSmoke(x, y);
+      this.tryProduceSmoke(cx, cy);
       
       // Decrease burn time
       const newBurnTime = burnTime - 1;
@@ -33,28 +44,40 @@ export class FireSystem {
       if (newBurnTime <= 0) {
         // Fire burns out, leave ash or charcoal based on what was burning
         const wasWood = Math.random() < 0.3; // Chance it was wood
-        this.wm.materialMap[y][x] = wasWood ? 'charcoal' : (Math.random() < 0.5 ? 'ash' : 'air');
-        this.wm.temperatureMap[y][x] = 20;
-        this.wm.gameLoop.physics.markForPhysics(x, y);
-        toRemove.push(key);
+        const byproduct = wasWood ? 'charcoal' : (Math.random() < 0.5 ? 'ash' : 'air');
+        this.wm.materialMap[cy][cx] = byproduct;
+        this.wm.temperatureMap[cy][cx] = 20;
+        if (byproduct !== 'air') {
+          this.wm.gameLoop.physics.markForPhysics(cx, cy);
+          this.wm.gameLoop.physics.markForPhysics(cx, cy + 1);
+          this.wm.gameLoop.physics.markForPhysics(cx - 1, cy + 1);
+          this.wm.gameLoop.physics.markForPhysics(cx + 1, cy + 1);
+        }
+        toRemove.push(cy === y ? key : `${cx},${cy}`);
       } else {
-        this.fireBlocks.set(key, newBurnTime);
+        if (cy === y) {
+          this.fireBlocks.set(key, newBurnTime);
+        } else {
+          toAdd.set(`${cx},${cy}`, newBurnTime);
+        }
         
         // Try to spread fire to adjacent flammables
         if (Math.random() < 0.15) {
-          this.trySpreadFire(x, y);
+          this.trySpreadFire(cx, cy);
         }
       }
     }
     
-    // Remove expired fires
     for (const key of toRemove) {
       this.fireBlocks.delete(key);
+    }
+    for (const [key, val] of toAdd.entries()) {
+      this.fireBlocks.set(key, val);
     }
   }
 
   tryProduceSmoke(x, y) {
-    if (Math.random() >= 0.3) return;
+    if (Math.random() >= 0.5) return; // Increased smoke frequency slightly
 
     for (let attempts = 0; attempts < 3; attempts++) {
       const sx = x + Math.floor((Math.random() - 0.5) * 3);
@@ -64,7 +87,9 @@ export class FireSystem {
         if (this.wm.materialMap[sy][sx] === 'air') {
           this.wm.materialMap[sy][sx] = 'smoke';
           const smokeInfo = getMaterial('smoke');
-          this.smokeBlocks.set(`${sx},${sy}`, smokeInfo.lifetime);
+          // Vary lifetime slightly for more organic look
+          const lifetime = smokeInfo.lifetime + Math.floor((Math.random() - 0.5) * 20);
+          this.smokeBlocks.set(`${sx},${sy}`, lifetime);
           break;
         }
       }
@@ -117,14 +142,24 @@ export class FireSystem {
 
   updateSmoke() {
     const toRemove = [];
+    const toAdd = new Map();
     
     for (const [key, lifetime] of this.smokeBlocks.entries()) {
       const [x, y] = key.split(',').map(Number);
       
+      let cx = x;
+      let cy = y;
+      
       // Check if smoke still exists
-      if (this.wm.materialMap[y][x] !== 'smoke') {
-        toRemove.push(key);
-        continue;
+      if (this.wm.materialMap[cy][cx] !== 'smoke') {
+        if (cy > 0 && this.wm.materialMap[cy - 1][cx] === 'smoke' && !this.smokeBlocks.has(`${cx},${cy - 1}`)) {
+          cy = cy - 1;
+          toRemove.push(key);
+          toAdd.set(`${cx},${cy}`, lifetime);
+        } else {
+          toRemove.push(key);
+          continue;
+        }
       }
       
       // Decrease lifetime
@@ -132,43 +167,73 @@ export class FireSystem {
       
       if (newLifetime <= 0) {
         // Smoke dissipates
-        this.wm.materialMap[y][x] = 'air';
-        toRemove.push(key);
+        this.wm.materialMap[cy][cx] = 'air';
+        toRemove.push(cy === y ? key : `${cx},${cy}`);
       } else {
-        this.smokeBlocks.set(key, newLifetime);
+        if (cy === y) {
+          this.smokeBlocks.set(key, newLifetime);
+        } else {
+          toAdd.set(`${cx},${cy}`, newLifetime);
+        }
         
         // Try to rise
-        this.trySmokeMovement(x, y, newLifetime, toRemove);
+        this.trySmokeMovement(cx, cy, newLifetime, toRemove, toAdd);
       }
     }
     
-    // Remove expired smoke
     for (const key of toRemove) {
       this.smokeBlocks.delete(key);
     }
+    for (const [key, val] of toAdd.entries()) {
+      this.smokeBlocks.set(key, val);
+    }
   }
 
-  trySmokeMovement(x, y, lifetime, toRemove) {
-    if (y <= 0 || Math.random() >= 0.7) return;
+  trySmokeMovement(x, y, lifetime, toRemove, toAdd) {
+    if (y <= 0) return;
 
-    const above = this.wm.materialMap[y - 1][x];
-    if (above === 'air') {
-      this.wm.materialMap[y - 1][x] = 'smoke';
-      this.wm.materialMap[y][x] = 'air';
-      this.smokeBlocks.set(`${x},${y - 1}`, lifetime);
-      toRemove.push(`${x},${y}`);
-    } else {
-      // Try to spread sideways
+    // Fast rising smoke
+    const speed = Math.random() < 0.8 ? 1 : 2; 
+    
+    let targetY = y - 1;
+    let targetX = x;
+    
+    // Check if blocked above
+    if (this.wm.materialMap[y - 1][x] !== 'air') {
+      // Try to go around obstacles
       const dir = Math.random() < 0.5 ? -1 : 1;
-      if (x + dir >= 0 && x + dir < this.wm.worldWidth) {
-        const side = this.wm.materialMap[y][x + dir];
-        if (side === 'air') {
-          this.wm.materialMap[y][x + dir] = 'smoke';
+      if (x + dir >= 0 && x + dir < this.wm.worldWidth && this.wm.materialMap[y][x + dir] === 'air') {
+        targetX = x + dir;
+        targetY = y;
+      } else if (x - dir >= 0 && x - dir < this.wm.worldWidth && this.wm.materialMap[y][x - dir] === 'air') {
+        targetX = x - dir;
+        targetY = y;
+      } else {
+        // Stuck, dissipate early
+        if (Math.random() < 0.1) {
           this.wm.materialMap[y][x] = 'air';
-          this.smokeBlocks.set(`${x + dir},${y}`, lifetime);
           toRemove.push(`${x},${y}`);
         }
+        return;
       }
+    } else if (speed === 2 && y - 2 > 0 && this.wm.materialMap[y - 2][x] === 'air') {
+      // Move up faster
+      targetY = y - 2;
+    }
+    
+    // Wind/drift
+    if (targetY < y && Math.random() < 0.3) {
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      if (targetX + dir >= 0 && targetX + dir < this.wm.worldWidth && this.wm.materialMap[targetY][targetX + dir] === 'air') {
+        targetX += dir;
+      }
+    }
+    
+    if (targetX !== x || targetY !== y) {
+      this.wm.materialMap[targetY][targetX] = 'smoke';
+      this.wm.materialMap[y][x] = 'air';
+      toAdd.set(`${targetX},${targetY}`, lifetime);
+      toRemove.push(`${x},${y}`);
     }
   }
 }
