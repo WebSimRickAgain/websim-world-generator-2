@@ -1,3 +1,5 @@
+import { getMaterial } from './biome-system.js';
+
 export class Player {
   constructor(x, y) {
     this.x = x;
@@ -94,14 +96,24 @@ export class Player {
   }
   
   update(worldMap, worldWidth, worldHeight) {
-    // Horizontal movement
+    // Smooth horizontal movement
     if (this.keys.left) {
-      this.vx = -this.stats.speed;
-    } else if (this.keys.right) {
-      this.vx = this.stats.speed;
-    } else {
-      this.vx *= 0.8; // Friction
+      this.vx -= 0.6;
     }
+    if (this.keys.right) {
+      this.vx += 0.6;
+    }
+    
+    // Friction
+    if (!this.keys.left && !this.keys.right) {
+      this.vx *= 0.6; // High friction when not holding keys
+    } else {
+      this.vx *= 0.85; // Air/movement resistance
+    }
+    
+    if (Math.abs(this.vx) < 0.1) this.vx = 0;
+    if (this.vx > this.stats.speed) this.vx = this.stats.speed;
+    if (this.vx < -this.stats.speed) this.vx = -this.stats.speed;
     
     // Apply gravity
     this.vy += this.stats.gravity;
@@ -115,61 +127,65 @@ export class Player {
       this.onGround = false;
     }
     
-    // Move and collide
-    this.x += this.vx;
-    this.checkCollisionX(worldMap, worldWidth, worldHeight);
-    
-    this.y += this.vy;
-    this.checkCollisionY(worldMap, worldWidth, worldHeight);
-  }
-  
-  checkCollisionX(worldMap, worldWidth, worldHeight) {
-    const left = Math.floor(this.x);
-    const right = Math.floor(this.x + this.width);
-    const top = Math.floor(this.y);
-    const bottom = Math.floor(this.y + this.height);
-    
-    for (let y = top; y <= bottom; y++) {
-      for (let x = left; x <= right; x++) {
-        if (this.isSolid(worldMap, x, y, worldWidth, worldHeight)) {
-          if (this.vx > 0) {
-            // Moving right
-            this.x = x - this.width - 1;
-          } else if (this.vx < 0) {
-            // Moving left
-            this.x = x + 1;
-          }
-          this.vx = 0;
-          return;
-        }
-      }
-    }
-  }
-  
-  checkCollisionY(worldMap, worldWidth, worldHeight) {
-    const left = Math.floor(this.x);
-    const right = Math.floor(this.x + this.width);
-    const top = Math.floor(this.y);
-    const bottom = Math.floor(this.y + this.height);
-    
+    // Move and collide using sub-stepping for precise physics
+    const moveSteps = Math.ceil(Math.max(Math.abs(this.vx), Math.abs(this.vy)));
     this.onGround = false;
     
-    for (let y = top; y <= bottom; y++) {
-      for (let x = left; x <= right; x++) {
-        if (this.isSolid(worldMap, x, y, worldWidth, worldHeight)) {
+    if (moveSteps > 0) {
+      const stepX = this.vx / moveSteps;
+      const stepY = this.vy / moveSteps;
+      
+      for (let i = 0; i < moveSteps; i++) {
+        // Move X
+        this.x += stepX;
+        if (this.hasCollision(worldMap, worldWidth, worldHeight)) {
+          this.x -= stepX;
+          const sign = Math.sign(stepX);
+          for (let j = 0; j < 10; j++) {
+            this.x += sign * 0.1;
+            if (this.hasCollision(worldMap, worldWidth, worldHeight)) {
+              this.x -= sign * 0.1;
+              break;
+            }
+          }
+          this.vx = 0;
+        }
+        
+        // Move Y
+        this.y += stepY;
+        if (this.hasCollision(worldMap, worldWidth, worldHeight)) {
+          this.y -= stepY;
+          const sign = Math.sign(stepY);
+          for (let j = 0; j < 10; j++) {
+            this.y += sign * 0.1;
+            if (this.hasCollision(worldMap, worldWidth, worldHeight)) {
+              this.y -= sign * 0.1;
+              break;
+            }
+          }
           if (this.vy > 0) {
-            // Falling down
-            this.y = y - this.height - 1;
             this.onGround = true;
-          } else if (this.vy < 0) {
-            // Moving up
-            this.y = y + 1;
           }
           this.vy = 0;
-          return;
         }
       }
     }
+  }
+  
+  hasCollision(worldMap, worldWidth, worldHeight) {
+    const left = Math.floor(this.x);
+    const right = Math.floor(this.x + this.width - 0.01);
+    const top = Math.floor(this.y);
+    const bottom = Math.floor(this.y + this.height - 0.01);
+    
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        if (this.isSolid(worldMap, x, y, worldWidth, worldHeight)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
   
   isSolid(worldMap, x, y, worldWidth, worldHeight) {
@@ -177,10 +193,10 @@ export class Player {
       return true; // World boundaries are solid
     }
     
-    const material = worldMap[Math.floor(y)][Math.floor(x)];
+    const materialId = worldMap[Math.floor(y)][Math.floor(x)];
+    const material = getMaterial(materialId);
     
-    // Air, water, and fern are not solid for movement
-    return material !== 'air' && material !== 'water' && material !== 'fern';
+    return material ? material.solid : false;
   }
   
   getToolInfo(tool) {
