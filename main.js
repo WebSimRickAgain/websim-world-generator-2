@@ -13,7 +13,7 @@ import { MagicBag } from './magic-bag.js';
 class WorldManager {
   constructor() {
     this.magicBag = new MagicBag();
-    this.worldWidth = 4000;
+    this.worldWidth = 8000;
     this.worldHeight = 1200;
     
     this.canvas = document.getElementById('canvas');

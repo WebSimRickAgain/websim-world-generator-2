@@ -38,6 +38,15 @@ export const MATERIALS = {
     destructible: true,
     falling: true
   },
+  scorchedDirt: {
+    name: 'Scorched Dirt',
+    color: [80, 50, 30],
+    solid: true,
+    id: 'scorchedDirt',
+    hardness: 2,
+    destructible: true,
+    falling: true
+  },
   stone: { 
     name: 'Stone', 
     color: [128, 128, 128], 
@@ -352,13 +361,13 @@ export const MATERIAL_TEMPERATURES = {
   water: { freezePoint: 0, freezesTo: 'ice' },
   ice: { meltPoint: 0, meltsTo: 'water' },
   snow: { meltPoint: 0, meltsTo: 'water' },
-  mud: { bakePoint: 200, bakesTo: 'mudstone' }
+  mud: { bakePoint: 200, bakesTo: 'mudstone' },
+  dirt: { bakePoint: 600, bakesTo: 'scorchedDirt' }
 };
 
 // Flammable materials
 export const FLAMMABLE_MATERIALS = {
-  grass: { ignitionTemp: 300, burnTime: 30, spreadsTo: ['grass', 'dirt'], producesAsh: true, producesSmoke: true },
-  dirt: { ignitionTemp: 400, burnTime: 20, spreadsTo: [], producesAsh: false, producesSmoke: false },
+  grass: { ignitionTemp: 300, burnTime: 30, spreadsTo: ['grass'], producesAsh: true, producesSmoke: true },
   coal: { ignitionTemp: 400, burnTime: 150, spreadsTo: [], producesAsh: true, producesSmoke: true },
   charcoal: { ignitionTemp: 350, burnTime: 200, spreadsTo: [], producesAsh: true, producesSmoke: true },
   wood: { ignitionTemp: 300, burnTime: 80, spreadsTo: ['wood', 'leaves'], producesAsh: true, producesSmoke: true },

@@ -19,9 +19,9 @@ export class WorldRenderer {
         }
       }
       
-      if (x % 10 === 0) {
+      if (x % 50 === 0) {
         this.wm.renderer.render();
-        await new Promise(resolve => setTimeout(resolve, 16));
+        await new Promise(resolve => setTimeout(resolve, 1));
       }
     }
     this.wm.renderer.render();
@@ -41,9 +41,9 @@ export class WorldRenderer {
         }
       }
       
-      if (y % 5 === 0) {
+      if (y % 20 === 0) {
         this.wm.renderer.render();
-        await new Promise(resolve => setTimeout(resolve, 16));
+        await new Promise(resolve => setTimeout(resolve, 1));
       }
     }
     this.wm.renderer.render();
@@ -57,9 +57,9 @@ export class WorldRenderer {
         this.wm.renderer.setPixel(x, y, ...material.color);
       }
       
-      if (y % 3 === 0) {
+      if (y % 20 === 0) {
         this.wm.renderer.render();
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise(resolve => setTimeout(resolve, 1));
       }
     }
     this.wm.renderer.render();

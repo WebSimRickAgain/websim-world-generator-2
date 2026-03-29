@@ -205,7 +205,7 @@ export class Player {
         actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
-        materials: ['dirt', 'sand', 'snow', 'grass'],
+        materials: ['dirt', 'sand', 'snow', 'grass', 'scorchedDirt'],
         speedStat: 'diggingSpeed'
       },
       pickaxe: { 

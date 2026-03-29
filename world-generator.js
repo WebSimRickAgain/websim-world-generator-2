@@ -27,6 +27,7 @@ export class WorldGenerator {
     this.biomeNoise = createNoise2D(() => this.random.next());
     this.detailNoise = createNoise2D(() => this.random.next());
     this.oreNoise = createNoise2D(() => this.random.next());
+    this.glacierNoise = createNoise2D(() => this.random.next());
     
     this.caveGenerator = new CaveGenerator(
       width, 
@@ -241,6 +242,15 @@ export class WorldGenerator {
             material = 'stone';
           } else {
             material = 'deepstone';
+          }
+          
+          if (variedDepth > 30) {
+            const glacierVal = this.glacierNoise(x * 0.004, y * 0.004);
+            if (glacierVal > 0.6) {
+              material = 'ice';
+            } else if (glacierVal > 0.4) {
+              material = 'snow';
+            }
           }
         }
         
