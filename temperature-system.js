@@ -179,7 +179,7 @@ export class TemperatureSystem {
   }
 
   handleSnowCooling(x, y, materialId, newTemps) {
-    if (materialId !== 'snow') return;
+    if (materialId !== 'snow' && materialId !== 'packedSnow') return;
 
     let adjacentCold = false;
     for (let dy = -1; dy <= 1; dy++) {
@@ -189,7 +189,7 @@ export class TemperatureSystem {
         
         if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
           const neighborMat = this.wm.materialMap[ny][nx];
-          if (neighborMat === 'snow' || neighborMat === 'ice') {
+          if (neighborMat === 'snow' || neighborMat === 'packedSnow' || neighborMat === 'ice') {
             adjacentCold = true;
             break;
           }
@@ -215,7 +215,7 @@ export class TemperatureSystem {
         
         if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
           const neighborMat = this.wm.materialMap[ny][nx];
-          if (neighborMat === 'snow' || neighborMat === 'ice') {
+          if (neighborMat === 'snow' || neighborMat === 'packedSnow' || neighborMat === 'ice') {
             adjacentIce++;
           }
         }

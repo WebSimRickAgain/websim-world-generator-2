@@ -205,14 +205,14 @@ export class Player {
         actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
-        materials: ['dirt', 'sand', 'snow', 'grass', 'scorchedDirt'],
+        materials: ['dirt', 'sand', 'snow', 'grass', 'scorchedDirt', 'packedDirt', 'packedSnow'],
         speedStat: 'diggingSpeed'
       },
       pickaxe: { 
         actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
-        materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond', 'hellstone', 'rubyOre', 'sapphireOre', 'emeraldOre', 'amethystOre', 'topazOre'],
+        materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond', 'hellstone', 'rubyOre', 'sapphireOre', 'emeraldOre', 'amethystOre', 'topazOre', 'sandstone', 'packedSnow', 'packedDirt'],
         speedStat: 'miningSpeed'
       },
       axe: { 

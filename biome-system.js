@@ -83,6 +83,33 @@ export const MATERIALS = {
     destructible: true,
     falling: true
   },
+  packedSnow: { 
+    name: 'Packed Snow', 
+    color: [220, 238, 255], 
+    solid: true, 
+    id: 'packedSnow',
+    hardness: 1.5,
+    destructible: true,
+    falling: false
+  },
+  sandstone: { 
+    name: 'Sandstone', 
+    color: [210, 180, 140], 
+    solid: true, 
+    id: 'sandstone',
+    hardness: 2,
+    destructible: true,
+    falling: false
+  },
+  packedDirt: { 
+    name: 'Packed Dirt', 
+    color: [110, 70, 30], 
+    solid: true, 
+    id: 'packedDirt',
+    hardness: 1.5,
+    destructible: true,
+    falling: false
+  },
   coal: { 
     name: 'Coal', 
     color: [40, 40, 40], 
@@ -385,6 +412,7 @@ export const MATERIAL_TEMPERATURES = {
   water: { freezePoint: 0, freezesTo: 'ice' },
   ice: { meltPoint: 0, meltsTo: 'water' },
   snow: { meltPoint: 0, meltsTo: 'water' },
+  packedSnow: { meltPoint: 0, meltsTo: 'water' },
   mud: { bakePoint: 200, bakesTo: 'mudstone' },
   dirt: { bakePoint: 600, bakesTo: 'scorchedDirt' }
 };

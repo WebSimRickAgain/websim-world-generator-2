@@ -52,14 +52,16 @@ export class WorldGenerator {
       const localX = x - oceanWidth;
       const section = localX / innerWidth;
       
-      if (section < 0.25) {
+      if (section < 0.2) {
+        return 'snow';
+      } else if (section < 0.4) {
         return 'forest';
-      } else if (section < 0.5) {
-        return 'desert';
-      } else if (section < 0.75) {
+      } else if (section < 0.6) {
+        return 'plains';
+      } else if (section < 0.8) {
         return 'forest';
       } else {
-        return 'snow';
+        return 'desert';
       }
     }
   }
@@ -115,6 +117,10 @@ export class WorldGenerator {
       } else if (biome === 'snow') {
         // Higher mountains with island slope
         const baseHeight = value * 40 + 20;
+        surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
+      } else if (biome === 'plains') {
+        // Flatter plains with island slope
+        const baseHeight = value * 10 + 5;
         surfaceY = waterLevel - Math.floor(baseHeight * elevationMultiplier);
       } else {
         // Forest - rolling hills with island slope
@@ -211,9 +217,7 @@ export class WorldGenerator {
           
           if (variedDepth < 3 + surfaceNoise * 2) {
             // Surface layer
-            if (biome === 'ocean') {
-              material = 'sand';
-            } else if (biome === 'desert') {
+            if (biome === 'ocean' || biome === 'desert') {
               material = 'sand';
             } else if (biome === 'snow') {
               material = 'snow';
@@ -225,21 +229,31 @@ export class WorldGenerator {
             if (biome === 'desert' || biome === 'ocean') {
               material = 'sand';
             } else if (biome === 'snow') {
-              material = biomeNoise > 0.2 ? 'snow' : 'dirt';
+              material = biomeNoise > 0.2 ? 'snow' : 'packedSnow';
+            } else if (biome === 'plains') {
+              material = biomeNoise > 0.2 ? 'dirt' : 'packedDirt';
             } else {
               material = 'dirt';
             }
           } else if (variedDepth < stoneDepth + biomeNoise * 12) {
             // Underground transition zone - use biome noise for larger patches
             if (biome === 'desert') {
-              material = biomeNoise > 0.3 ? 'sand' : 'stone';
+              material = biomeNoise > 0.3 ? 'sand' : 'sandstone';
             } else if (biome === 'snow') {
-              material = biomeNoise > 0.4 ? 'snow' : 'stone';
+              material = biomeNoise > 0.4 ? 'snow' : 'packedSnow';
+            } else if (biome === 'plains') {
+              material = biomeNoise > 0.5 ? 'packedDirt' : 'stone';
             } else {
               material = biomeNoise > 0.5 ? 'dirt' : 'stone';
             }
           } else if (variedDepth < deepStoneDepth + surfaceNoise * 15) {
-            material = 'stone';
+            if (biome === 'desert') {
+              material = 'sandstone';
+            } else if (biome === 'snow') {
+              material = 'packedSnow';
+            } else {
+              material = 'stone';
+            }
           } else {
             material = 'deepstone';
           }
@@ -319,9 +333,9 @@ export class WorldGenerator {
               if (transitionNoise > 0.5 - depthFactor * 0.3) materialMap[y][x] = 'sand';
             } else if (current === 'grass' && (prevBiome === 'snow' || nextBiome === 'snow')) {
               if (transitionNoise > 0.6 - depthFactor * 0.2) materialMap[y][x] = 'snow';
-            } else if (current === 'sand' && (prevBiome === 'forest' || nextBiome === 'forest')) {
+            } else if (current === 'sand' && (prevBiome !== 'desert' && prevBiome !== 'ocean' && nextBiome !== 'ocean' && nextBiome !== 'desert')) {
               if (transitionNoise > 0.55 - depthFactor * 0.25) materialMap[y][x] = 'dirt';
-            } else if (current === 'snow' && (prevBiome === 'forest' || nextBiome === 'forest')) {
+            } else if (current === 'snow' && (prevBiome !== 'snow' && nextBiome !== 'snow')) {
               if (transitionNoise > 0.5 - depthFactor * 0.3) materialMap[y][x] = 'grass';
             }
           }
@@ -369,7 +383,7 @@ export class WorldGenerator {
                 materialMap[py][px] = 'air';
               } else {
                 if (dist < effectiveRadius * 0.5) {
-                  materialMap[py][px] = 'snow';
+                  materialMap[py][px] = 'packedSnow';
                 } else {
                   materialMap[py][px] = 'ice';
                 }
@@ -499,7 +513,7 @@ export class WorldGenerator {
       
       // Only spawn trees on stable, grass/dirt ground
       let treeChance = 0;
-      if (biome === 'forest' && (surfaceMat === 'grass' || surfaceMat === 'dirt')) {
+      if ((biome === 'forest' || biome === 'plains') && (surfaceMat === 'grass' || surfaceMat === 'dirt')) {
         // Check that there's solid ground (not floating)
         let hasStableGround = false;
         for (let checkY = surfaceY + 1; checkY < Math.min(this.height, surfaceY + 5); checkY++) {
@@ -511,7 +525,7 @@ export class WorldGenerator {
         }
         
         if (hasStableGround) {
-          treeChance = 0.02;
+          treeChance = biome === 'plains' ? 0.005 : 0.02; // Fewer trees on plains
         }
       }
       // Trees do NOT spawn on snow
@@ -521,7 +535,7 @@ export class WorldGenerator {
       }
       
       // Ferns on stone - much more common
-      if (surfaceMat === 'stone' && Math.random() < 0.15) {
+      if ((surfaceMat === 'stone' || surfaceMat === 'sandstone' || surfaceMat === 'packedDirt') && Math.random() < 0.15) {
         this.placeFern(plantMap, x, surfaceY);
       }
       
@@ -614,7 +628,7 @@ export class WorldGenerator {
         
         if (cx >= 0 && cx < this.width && cy >= 0 && cy < this.height) {
           const material = map[cy][cx];
-          if (material === 'stone' || material === 'deepstone') {
+          if (material === 'stone' || material === 'deepstone' || material === 'sandstone' || material === 'packedSnow' || material === 'packedDirt') {
             map[cy][cx] = oreType;
           }
         }

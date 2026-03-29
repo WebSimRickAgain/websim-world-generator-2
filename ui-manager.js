@@ -390,8 +390,12 @@ export class UIManager {
             // Fallback colors for common materials
             const fallbackColors = {
               dirt: [139, 90, 43],
+              packedDirt: [110, 70, 30],
               stone: [128, 128, 128],
+              sandstone: [210, 180, 140],
               sand: [244, 164, 96],
+              snow: [240, 248, 255],
+              packedSnow: [220, 238, 255],
               water: [65, 105, 225],
               wood: [101, 67, 33],
               coal: [40, 40, 40],
