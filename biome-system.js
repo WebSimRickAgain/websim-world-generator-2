@@ -175,7 +175,7 @@ export const MATERIALS = {
     id: 'noise',
     hardness: 1.5,
     destructible: true,
-    falling: false
+    falling: true
   },
   steam: {
     name: 'Steam',
