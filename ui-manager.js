@@ -383,7 +383,11 @@ export class UIManager {
         if (material) {
           // Get material color dynamically if available
           let color = [150, 150, 150]; // Default gray
-          if (this.getMaterial) {
+          if (material === 'static' || material === 'noise') {
+            const isStatic = material === 'static';
+            const val = Math.random() > 0.5 ? 255 : 0;
+            color = isStatic ? [val, val, val] : [Math.random() * 255, Math.random() * 255, Math.random() * 255];
+          } else if (this.getMaterial) {
             const mat = this.getMaterial(material);
             color = mat.color;
           } else {

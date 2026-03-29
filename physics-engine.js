@@ -196,6 +196,26 @@ export class PhysicsEngine {
       
       const material = getMaterial(materialId);
       
+      // Infection logic for static/noise
+      if (materialId === 'static' || materialId === 'noise') {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
+              const nMat = this.wm.materialMap[ny][nx];
+              if (nMat !== 'air' && nMat !== 'static' && nMat !== 'noise') {
+                if (Math.random() < 0.2) { // 20% chance to infect neighbor when disturbed
+                  this.wm.materialMap[ny][nx] = Math.random() > 0.5 ? 'static' : 'noise';
+                  this.markForPhysics(nx, ny);
+                }
+              }
+            }
+          }
+        }
+      }
+      
       if (!material.falling && materialId !== 'dirt' && materialId !== 'grass' && materialId !== 'snow') {
         continue;
       }

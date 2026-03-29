@@ -53,8 +53,17 @@ export class WorldRenderer {
     for (let y = 0; y < this.wm.worldHeight; y++) {
       for (let x = 0; x < this.wm.worldWidth; x++) {
         const materialId = materialMap[y][x];
-        const material = getMaterial(materialId);
-        this.wm.renderer.setPixel(x, y, ...material.color);
+        if (materialId === 'static' || materialId === 'noise') {
+          const isStatic = materialId === 'static';
+          const val = Math.random() > 0.5 ? 255 : 0;
+          const r = isStatic ? val : Math.random() * 255;
+          const g = isStatic ? val : Math.random() * 255;
+          const b = isStatic ? val : Math.random() * 255;
+          this.wm.renderer.setPixel(x, y, r, g, b);
+        } else {
+          const material = getMaterial(materialId);
+          this.wm.renderer.setPixel(x, y, ...material.color);
+        }
       }
       
       if (y % 20 === 0) {
@@ -83,10 +92,20 @@ export class WorldRenderer {
     for (let y = startY; y < endY; y++) {
       for (let x = startX; x < endX; x++) {
         const materialId = this.wm.materialMap[y][x];
-        const material = getMaterial(materialId);
         const screenX = x - startX;
         const screenY = y - startY;
-        this.wm.renderer.setPixel(screenX, screenY, ...material.color);
+        
+        if (materialId === 'static' || materialId === 'noise') {
+          const isStatic = materialId === 'static';
+          const val = Math.random() > 0.5 ? 255 : 0;
+          const r = isStatic ? val : Math.random() * 255;
+          const g = isStatic ? val : Math.random() * 255;
+          const b = isStatic ? val : Math.random() * 255;
+          this.wm.renderer.setPixel(screenX, screenY, r, g, b);
+        } else {
+          const material = getMaterial(materialId);
+          this.wm.renderer.setPixel(screenX, screenY, ...material.color);
+        }
       }
     }
     

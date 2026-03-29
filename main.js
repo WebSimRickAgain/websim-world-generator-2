@@ -216,6 +216,12 @@ class WorldManager {
     await this.worldRenderer.renderMaterials(materialMap);
     await new Promise(resolve => setTimeout(resolve, 150));
     
+    // Layer 6.5: Convex Biome
+    this.statusEl.textContent = 'Pass 6.5: Convex Biome...';
+    materialMap = generator.addConvexBiome(materialMap, surfaceHeights);
+    await this.worldRenderer.renderMaterials(materialMap);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    
     // Layer 7: Glaciers
     this.statusEl.textContent = 'Pass 7: Glaciers...';
     materialMap = generator.addGlaciers(materialMap, surfaceHeights);

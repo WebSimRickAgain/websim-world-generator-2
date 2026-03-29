@@ -550,6 +550,41 @@ export class WorldGenerator {
     return materialMap;
   }
 
+  // Add Convex Biome on the surface of Plains
+  addConvexBiome(materialMap, surfaceHeights) {
+    const plainsX = [];
+    for (let x = 0; x < this.width; x++) {
+      if (surfaceHeights[x].biome === 'plains') {
+        plainsX.push(x);
+      }
+    }
+    
+    if (plainsX.length > 0) {
+      const centerX = plainsX[Math.floor(this.random.next() * plainsX.length)];
+      const surfaceY = surfaceHeights[centerX].y;
+      const radius = 50 + Math.floor(this.random.next() * 30);
+      
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= radius) {
+            const px = centerX + dx;
+            const py = surfaceY + dy;
+            
+            if (px >= 0 && px < this.width && py >= 0 && py < this.height) {
+              // Protrude into the sky slightly, but mostly replace ground to form a dome
+              if (materialMap[py][px] !== 'air' || dy >= -radius * 0.6) {
+                materialMap[py][px] = Math.random() > 0.5 ? 'static' : 'noise';
+              }
+            }
+          }
+        }
+      }
+    }
+    
+    return materialMap;
+  }
+
   // Add gemstone caves in plains underground
   addGemstoneCaves(materialMap, surfaceHeights) {
     const numGemCaves = 2 + Math.floor(this.random.next() * 3);

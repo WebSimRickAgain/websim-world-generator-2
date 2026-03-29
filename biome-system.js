@@ -159,6 +159,24 @@ export const MATERIALS = {
     destructible: true,
     falling: false
   },
+  static: {
+    name: 'Static',
+    color: [128, 128, 128],
+    solid: true,
+    id: 'static',
+    hardness: 1.5,
+    destructible: true,
+    falling: false
+  },
+  noise: {
+    name: 'Noise',
+    color: [100, 100, 100],
+    solid: true,
+    id: 'noise',
+    hardness: 1.5,
+    destructible: true,
+    falling: false
+  },
   steam: {
     name: 'Steam',
     color: [200, 200, 200],
