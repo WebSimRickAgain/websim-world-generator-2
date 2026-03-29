@@ -181,7 +181,7 @@ export class WorldGenerator {
   generateMaterialMap(solidMap, surfaceHeights) {
     const materials = [];
     const stoneDepth = 80;
-    const deepStoneDepth = 300;
+    const deepStoneDepth = 500;
     
     for (let y = 0; y < this.height; y++) {
       const row = [];
@@ -242,15 +242,6 @@ export class WorldGenerator {
             material = 'stone';
           } else {
             material = 'deepstone';
-          }
-          
-          if (variedDepth > 30) {
-            const glacierVal = this.glacierNoise(x * 0.004, y * 0.004);
-            if (glacierVal > 0.6) {
-              material = 'ice';
-            } else if (glacierVal > 0.4) {
-              material = 'snow';
-            }
           }
         }
         
@@ -341,6 +332,57 @@ export class WorldGenerator {
     return materialMap;
   }
   
+  // Carve custom circular glaciary biomes
+  addGlaciers(materialMap, surfaceHeights) {
+    const numGlaciers = 1 + Math.floor(this.random.next() * 2);
+    
+    for (let i = 0; i < numGlaciers; i++) {
+      const x = Math.floor(this.width * 0.15 + this.random.next() * this.width * 0.7);
+      const surfaceY = surfaceHeights[x].y;
+      
+      const deepStoneY = surfaceY + 500;
+      const minY = surfaceY + 150;
+      const maxY = Math.min(this.height - 150, deepStoneY - 50);
+      
+      const y = minY + Math.floor(this.random.next() * Math.max(1, (maxY - minY)));
+      
+      const radius = 80 + Math.floor(this.random.next() * 60);
+      
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          const noise = this.glacierNoise((x+dx)*0.03, (y+dy)*0.03) * 20;
+          const effectiveRadius = radius + noise;
+          
+          if (dist <= effectiveRadius) {
+            const px = x + dx;
+            const py = y + dy;
+            
+            if (px >= 0 && px < this.width && py >= 0 && py < this.height) {
+              if (py < surfaceHeights[px].y + 30) continue; // Don't breach surface
+              
+              // Custom cavern structure inside the glacier
+              const cavernNoise1 = this.caveNoise1(px * 0.02, py * 0.02);
+              const isCavern = dist < effectiveRadius * 0.8 && cavernNoise1 > 0.1;
+              
+              if (isCavern) {
+                materialMap[py][px] = 'air';
+              } else {
+                if (dist < effectiveRadius * 0.5) {
+                  materialMap[py][px] = 'snow';
+                } else {
+                  materialMap[py][px] = 'ice';
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    
+    return materialMap;
+  }
+
   // Add ore deposits in veins
   addOres(materialMap) {
     const oreMap = materialMap.map(row => [...row]);
