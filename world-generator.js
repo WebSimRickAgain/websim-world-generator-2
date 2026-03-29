@@ -40,7 +40,7 @@ export class WorldGenerator {
   
   // Define biome regions (Terraria-style layout)
   getBiomeAtX(x) {
-    const oceanWidth = Math.floor(this.width * 0.15); // 15% each side for ocean
+    const oceanWidth = Math.floor(this.width * 0.075); // 7.5% each side for ocean
     const innerWidth = this.width - (oceanWidth * 2);
     
     if (x < oceanWidth) {
@@ -68,7 +68,7 @@ export class WorldGenerator {
   generateSurfaceHeights() {
     const heights = [];
     const waterLevel = Math.floor(this.height * 0.35);
-    const oceanWidth = Math.floor(this.width * 0.15);
+    const oceanWidth = Math.floor(this.width * 0.075);
     const centerX = this.width / 2;
     
     for (let x = 0; x < this.width; x++) {
@@ -255,7 +255,7 @@ export class WorldGenerator {
   
   // Refine ocean edges with beach tapering
   refineOceanEdges(materialMap, surfaceHeights) {
-    const oceanWidth = Math.floor(this.width * 0.15);
+    const oceanWidth = Math.floor(this.width * 0.075);
     const beachWidth = 25;
     
     for (let x = 0; x < this.width; x++) {
@@ -337,7 +337,7 @@ export class WorldGenerator {
     const numGlaciers = 1 + Math.floor(this.random.next() * 2);
     
     for (let i = 0; i < numGlaciers; i++) {
-      const x = Math.floor(this.width * 0.15 + this.random.next() * this.width * 0.7);
+      const x = Math.floor(this.width * 0.075 + this.random.next() * this.width * 0.85);
       const surfaceY = surfaceHeights[x].y;
       
       const deepStoneY = surfaceY + 500;
@@ -346,7 +346,7 @@ export class WorldGenerator {
       
       const y = minY + Math.floor(this.random.next() * Math.max(1, (maxY - minY)));
       
-      const radius = 80 + Math.floor(this.random.next() * 60);
+      const radius = 180 + Math.floor(this.random.next() * 120);
       
       for (let dy = -radius; dy <= radius; dy++) {
         for (let dx = -radius; dx <= radius; dx++) {
