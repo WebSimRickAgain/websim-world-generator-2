@@ -225,19 +225,11 @@ export class PhysicsEngine {
       const below = this.wm.materialMap[y + 1][x];
       const belowMat = getMaterial(below);
       
-      // Helper to wake up surrounding blocks when something moves
-      const wakeNeighbors = (ox, oy) => {
-        this.markForPhysics(ox - 1, oy);
-        this.markForPhysics(ox + 1, oy);
-        this.markForPhysics(ox, oy - 1);
-      };
-      
       // Special interaction: Gravel crushing ash into oil
       if (materialId === 'gravel' && below === 'ash') {
         this.wm.materialMap[y + 1][x] = 'oil';
         this.markForPhysics(x, y + 1);
         this.markForPhysics(x, y);
-        wakeNeighbors(x, y);
         processed.add(`${x},${y}`);
         continue;
       }
@@ -247,7 +239,6 @@ export class PhysicsEngine {
         this.wm.materialMap[y][x] = below;
         this.markForPhysics(x, y + 1);
         this.markForPhysics(x, y);
-        wakeNeighbors(x, y);
         continue;
       }
       
@@ -270,26 +261,22 @@ export class PhysicsEngine {
           this.wm.materialMap[y][x] = leftBelow;
           this.markForPhysics(x - 1, y + 1);
           this.markForPhysics(x, y);
-          wakeNeighbors(x, y);
         } else {
           this.wm.materialMap[y + 1][x + 1] = materialId;
           this.wm.materialMap[y][x] = rightBelow;
           this.markForPhysics(x + 1, y + 1);
           this.markForPhysics(x, y);
-          wakeNeighbors(x, y);
         }
       } else if (canSlideLeft) {
         this.wm.materialMap[y + 1][x - 1] = materialId;
         this.wm.materialMap[y][x] = leftBelow;
         this.markForPhysics(x - 1, y + 1);
         this.markForPhysics(x, y);
-        wakeNeighbors(x, y);
       } else if (canSlideRight) {
         this.wm.materialMap[y + 1][x + 1] = materialId;
         this.wm.materialMap[y][x] = rightBelow;
         this.markForPhysics(x + 1, y + 1);
         this.markForPhysics(x, y);
-        wakeNeighbors(x, y);
       }
     }
     
