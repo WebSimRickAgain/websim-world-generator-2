@@ -550,6 +550,72 @@ export class WorldGenerator {
     return materialMap;
   }
 
+  // Add gemstone caves in plains underground
+  addGemstoneCaves(materialMap, surfaceHeights) {
+    const numGemCaves = 2 + Math.floor(this.random.next() * 3);
+    const gemTypes = ['rubyOre', 'sapphireOre', 'emeraldOre', 'amethystOre', 'topazOre'];
+
+    // Collect all valid plains X coordinates
+    const plainsX = [];
+    for (let x = 0; x < this.width; x++) {
+      if (surfaceHeights[x].biome === 'plains') {
+        plainsX.push(x);
+      }
+    }
+
+    if (plainsX.length > 0) {
+      for (let i = 0; i < numGemCaves; i++) {
+        const centerX = plainsX[Math.floor(this.random.next() * plainsX.length)];
+        const surfaceY = surfaceHeights[centerX].y;
+        
+        const minY = surfaceY + 100;
+        const maxY = this.height - 300; // Above hell
+        
+        if (maxY <= minY) continue;
+        
+        const centerY = minY + Math.floor(this.random.next() * (maxY - minY));
+        const radius = 80 + Math.floor(this.random.next() * 80);
+        
+        for (let y = centerY - radius; y <= centerY + radius; y++) {
+          for (let x = centerX - radius; x <= centerX + radius; x++) {
+            if (x >= 0 && x < this.width && y >= 0 && y < this.height) {
+              const dist = Math.sqrt((x - centerX) ** 2 + (y - centerY) ** 2);
+              const noise = this.detailNoise(x * 0.05, y * 0.05) * 20;
+              
+              if (dist <= radius + noise) {
+                const currentMat = materialMap[y][x];
+                
+                if (currentMat === 'stone' || currentMat === 'deepstone' || currentMat === 'packedDirt') {
+                  // Check if exposed to air
+                  let exposed = false;
+                  for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                      if (dx === 0 && dy === 0) continue;
+                      if (x + dx >= 0 && x + dx < this.width && y + dy >= 0 && y + dy < this.height) {
+                        if (materialMap[y + dy][x + dx] === 'air') {
+                          exposed = true;
+                          break;
+                        }
+                      }
+                    }
+                    if (exposed) break;
+                  }
+                  
+                  if (exposed && Math.random() < 0.7) {
+                    const gem = gemTypes[Math.floor(Math.random() * gemTypes.length)];
+                    materialMap[y][x] = gem;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    
+    return materialMap;
+  }
+
   // Add ore deposits in veins
   addOres(materialMap) {
     const oreMap = materialMap.map(row => [...row]);
