@@ -150,6 +150,26 @@ export const MATERIALS = {
     falling: false,
     isOre: true
   },
+  obsidian: {
+    name: 'Obsidian',
+    color: [20, 10, 30],
+    solid: true,
+    id: 'obsidian',
+    hardness: 8,
+    destructible: true,
+    falling: false
+  },
+  steam: {
+    name: 'Steam',
+    color: [200, 200, 200],
+    solid: false,
+    id: 'steam',
+    hardness: 0,
+    destructible: false,
+    falling: false,
+    rises: true,
+    lifetime: 100
+  },
   rubyOre: { name: 'Ruby Ore', color: [180, 20, 40], solid: true, id: 'rubyOre', hardness: 5, destructible: true, falling: false, isOre: true },
   sapphireOre: { name: 'Sapphire Ore', color: [20, 60, 180], solid: true, id: 'sapphireOre', hardness: 5, destructible: true, falling: false, isOre: true },
   emeraldOre: { name: 'Emerald Ore', color: [20, 180, 60], solid: true, id: 'emeraldOre', hardness: 5, destructible: true, falling: false, isOre: true },
@@ -409,7 +429,7 @@ export const MATERIAL_TEMPERATURES = {
   stone: { meltPoint: 1800, meltsTo: 'lava', byproduct: null, byproductChance: 0 },
   gravel: { meltPoint: 1200, meltsTo: 'stone', byproduct: null, byproductChance: 0 },
   coal: { burnPoint: 400, burnsTo: 'charcoal', byproduct: null, byproductChance: 0 },
-  water: { freezePoint: 0, freezesTo: 'ice' },
+  water: { freezePoint: 0, freezesTo: 'ice', boilPoint: 100, boilsTo: 'steam' },
   ice: { meltPoint: 0, meltsTo: 'water' },
   snow: { meltPoint: 0, meltsTo: 'water' },
   packedSnow: { meltPoint: 0, meltsTo: 'water' },

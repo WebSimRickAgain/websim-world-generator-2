@@ -150,9 +150,11 @@ export class FireSystem {
       let cx = x;
       let cy = y;
       
-      // Check if smoke still exists
-      if (this.wm.materialMap[cy][cx] !== 'smoke') {
-        if (cy > 0 && this.wm.materialMap[cy - 1][cx] === 'smoke' && !this.smokeBlocks.has(`${cx},${cy - 1}`)) {
+      // Check if gas still exists
+      const currentMat = this.wm.materialMap[cy][cx];
+      if (currentMat !== 'smoke' && currentMat !== 'steam') {
+        const aboveMat = cy > 0 ? this.wm.materialMap[cy - 1][cx] : 'air';
+        if (cy > 0 && (aboveMat === 'smoke' || aboveMat === 'steam') && !this.smokeBlocks.has(`${cx},${cy - 1}`)) {
           cy = cy - 1;
           toRemove.push(key);
           toAdd.set(`${cx},${cy}`, lifetime);
@@ -162,12 +164,20 @@ export class FireSystem {
         }
       }
       
+      const matToMove = this.wm.materialMap[cy][cx];
+      
       // Decrease lifetime
       const newLifetime = lifetime - 1;
       
       if (newLifetime <= 0) {
-        // Smoke dissipates
-        this.wm.materialMap[cy][cx] = 'air';
+        // Gas dissipates
+        if (matToMove === 'steam' && Math.random() < 0.2) {
+          this.wm.materialMap[cy][cx] = 'water'; // sometimes condenses back
+          this.wm.temperatureMap[cy][cx] = 90;
+          this.wm.gameLoop.physics.markForPhysics(cx, cy);
+        } else {
+          this.wm.materialMap[cy][cx] = 'air';
+        }
         toRemove.push(cy === y ? key : `${cx},${cy}`);
       } else {
         if (cy === y) {
@@ -177,7 +187,7 @@ export class FireSystem {
         }
         
         // Try to rise
-        this.trySmokeMovement(cx, cy, newLifetime, toRemove, toAdd);
+        this.trySmokeMovement(cx, cy, newLifetime, toRemove, toAdd, matToMove);
       }
     }
     
@@ -189,10 +199,10 @@ export class FireSystem {
     }
   }
 
-  trySmokeMovement(x, y, lifetime, toRemove, toAdd) {
+  trySmokeMovement(x, y, lifetime, toRemove, toAdd, materialId) {
     if (y <= 0) return;
 
-    // Fast rising smoke
+    // Fast rising gas
     const speed = Math.random() < 0.8 ? 1 : 2; 
     
     let targetY = y - 1;
@@ -230,8 +240,12 @@ export class FireSystem {
     }
     
     if (targetX !== x || targetY !== y) {
-      this.wm.materialMap[targetY][targetX] = 'smoke';
+      this.wm.materialMap[targetY][targetX] = materialId;
       this.wm.materialMap[y][x] = 'air';
+      // carry temp
+      const temp = this.wm.temperatureMap[y][x];
+      this.wm.temperatureMap[targetY][targetX] = temp;
+      this.wm.temperatureMap[y][x] = 20;
       toAdd.set(`${targetX},${targetY}`, lifetime);
       toRemove.push(`${x},${y}`);
     }

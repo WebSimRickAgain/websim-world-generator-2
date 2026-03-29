@@ -60,6 +60,7 @@ export class TemperatureSystem {
         this.handleMaterialTransformations(x, y, materialId, newTemps[y][x]);
         
         // Special material interactions
+        this.handleFluidInteractions(x, y, materialId, newTemps);
         this.handleWaterDirtMudInteraction(x, y, materialId);
         this.handleMudDrying(x, y, materialId, newTemps[y][x]);
         this.handleSnowCooling(x, y, materialId, newTemps);
@@ -87,6 +88,12 @@ export class TemperatureSystem {
       // Chance for byproduct
       if (tempInfo.byproduct && Math.random() < tempInfo.byproductChance) {
         this.tryPlaceByproduct(x, y, tempInfo.byproduct);
+      }
+    } else if (tempInfo.boilPoint && currentTemp >= tempInfo.boilPoint) {
+      // Boil the material
+      this.wm.materialMap[y][x] = tempInfo.boilsTo;
+      if (tempInfo.boilsTo === 'steam') {
+        this.wm.fireSystem.smokeBlocks.set(`${x},${y}`, 80 + Math.floor(Math.random() * 40));
       }
     } else if (tempInfo.freezePoint !== undefined && currentTemp <= tempInfo.freezePoint) {
       // Freeze the material
@@ -118,6 +125,45 @@ export class TemperatureSystem {
           this.wm.materialMap[by][bx] = byproduct;
           this.wm.gameLoop.physics.markForPhysics(bx, by);
           break;
+        }
+      }
+    }
+  }
+
+  handleFluidInteractions(x, y, materialId, newTemps) {
+    if (materialId === 'water') {
+      let interacted = false;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          
+          const nx = x + dx;
+          const ny = y + dy;
+          
+          if (nx >= 0 && nx < this.wm.worldWidth && ny >= 0 && ny < this.wm.worldHeight) {
+            const neighbor = this.wm.materialMap[ny][nx];
+            if (neighbor === 'lava') {
+              this.wm.materialMap[ny][nx] = 'obsidian';
+              this.wm.temperatureMap[ny][nx] = 100;
+              this.wm.gameLoop.physics.markForPhysics(nx, ny);
+              interacted = true;
+            } else if (neighbor === 'fire') {
+              this.wm.materialMap[ny][nx] = 'air';
+              this.wm.temperatureMap[ny][nx] = 20;
+              this.wm.fireSystem.fireBlocks.delete(`${nx},${ny}`);
+              interacted = true;
+            }
+          }
+        }
+      }
+      
+      if (interacted) {
+        if (Math.random() < 0.5) {
+          this.wm.materialMap[y][x] = 'steam';
+          this.wm.temperatureMap[y][x] = 100;
+          this.wm.fireSystem.smokeBlocks.set(`${x},${y}`, 60 + Math.floor(Math.random() * 40));
+        } else {
+          this.wm.materialMap[y][x] = 'air';
         }
       }
     }
