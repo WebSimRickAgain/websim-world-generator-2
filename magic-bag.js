@@ -27,32 +27,62 @@ export class MagicBag {
       {
         inputs: { sand: 1 },
         output: { glass: 1 },
-        requiresTemp: 1600
+        minTemp: 950
       },
       {
         inputs: { iron: 1 },
         output: { moltenIron: 1 },
-        requiresTemp: 1400
+        minTemp: 1400
       },
       {
         inputs: { gravel: 1 },
         output: { stone: 1 },
-        requiresTemp: 1200
+        minTemp: 1200
       },
       {
         inputs: { gold: 1 },
         output: { moltenGold: 1 },
-        requiresTemp: 900
+        minTemp: 900
       },
       {
         inputs: { water: 1 },
         output: { ice: 1 },
-        requiresTemp: -10
+        maxTemp: -10
       },
       {
         inputs: { ice: 1 },
         output: { water: 1 },
-        requiresTemp: 10
+        minTemp: 10
+      },
+      {
+        inputs: { moltenIron: 1 },
+        output: { ironIngot: 1 },
+        maxTemp: 800
+      },
+      {
+        inputs: { moltenGold: 1 },
+        output: { goldIngot: 1 },
+        maxTemp: 500
+      },
+      {
+        inputs: { uncutRuby: 1, ironIngot: 1 },
+        output: { ruby: 1 }
+      },
+      {
+        inputs: { uncutSapphire: 1, ironIngot: 1 },
+        output: { sapphire: 1 }
+      },
+      {
+        inputs: { uncutEmerald: 1, ironIngot: 1 },
+        output: { emerald: 1 }
+      },
+      {
+        inputs: { uncutAmethyst: 1, ironIngot: 1 },
+        output: { amethyst: 1 }
+      },
+      {
+        inputs: { uncutTopaz: 1, ironIngot: 1 },
+        output: { topaz: 1 }
       },
       // Tool crafting recipes
       {
@@ -114,53 +144,92 @@ export class MagicBag {
     return this.materials[materialId] || 0;
   }
   
-  heat(amount = 100) {
-    this.temperature += amount;
+  heat() {
+    // Consume fuel from bag to generate heat
+    if (this.materials['oil'] > 0) {
+      this.materials['oil']--;
+      this.temperature += 600;
+    } else if (this.materials['coal'] > 0) {
+      this.materials['coal']--;
+      this.temperature += 400;
+    } else if (this.materials['wood'] > 0) {
+      this.materials['wood']--;
+      this.temperature += 150;
+    } else if (this.materials['grass'] > 0) {
+      this.materials['grass']--;
+      this.temperature += 15;
+    } else {
+      // Base manual heating if no fuel
+      this.temperature += 5;
+    }
+    
+    // Clean up empty stacks
+    for (const mat in this.materials) {
+      if (this.materials[mat] <= 0) delete this.materials[mat];
+    }
+    
     this.checkRecipes();
   }
   
-  cool(amount = 100) {
-    this.temperature -= amount;
+  cool() {
+    if (this.materials['ice'] > 0) {
+      this.materials['ice']--;
+      this.materials['water'] = (this.materials['water'] || 0) + 1;
+      this.temperature -= 200;
+    } else if (this.materials['water'] > 0) {
+      this.materials['water']--;
+      this.temperature -= 50;
+    } else {
+      this.temperature -= 50;
+    }
+    
+    // Clean up empty stacks
+    for (const mat in this.materials) {
+      if (this.materials[mat] <= 0) delete this.materials[mat];
+    }
+    
     this.checkRecipes();
   }
   
   checkRecipes() {
-    for (const recipe of this.recipes) {
-      // Check temperature requirement
-      if (recipe.requiresTemp !== undefined) {
-        if (recipe.requiresTemp > 0 && this.temperature < recipe.requiresTemp) continue;
-        if (recipe.requiresTemp < 0 && this.temperature > recipe.requiresTemp) continue;
-      }
+    let crafted = false;
+    let iterations = 0;
+    let changed = true;
+    
+    while (changed && iterations < 100) {
+      changed = false;
+      iterations++;
       
-      // Check if we have all inputs
-      let canCraft = true;
-      for (const [material, count] of Object.entries(recipe.inputs)) {
-        if ((this.materials[material] || 0) < count) {
-          canCraft = false;
-          break;
-        }
-      }
-      
-      if (canCraft) {
-        // Consume inputs
+      for (const recipe of this.recipes) {
+        if (recipe.minTemp !== undefined && this.temperature < recipe.minTemp) continue;
+        if (recipe.maxTemp !== undefined && this.temperature > recipe.maxTemp) continue;
+        
+        let canCraft = true;
         for (const [material, count] of Object.entries(recipe.inputs)) {
-          this.materials[material] -= count;
-          if (this.materials[material] <= 0) {
-            delete this.materials[material];
+          if ((this.materials[material] || 0) < count) {
+            canCraft = false;
+            break;
           }
         }
         
-        // Add outputs
-        for (const [material, count] of Object.entries(recipe.output)) {
-          this.materials[material] = (this.materials[material] || 0) + count;
+        if (canCraft) {
+          for (const [material, count] of Object.entries(recipe.inputs)) {
+            this.materials[material] -= count;
+            if (this.materials[material] <= 0) delete this.materials[material];
+          }
+          
+          for (const [material, count] of Object.entries(recipe.output)) {
+            this.materials[material] = (this.materials[material] || 0) + count;
+          }
+          
+          changed = true;
+          crafted = true;
+          break;
         }
-        
-        // Only craft one recipe per check
-        return true;
       }
     }
     
-    return false;
+    return crafted;
   }
   
   pour(materialId, amount) {

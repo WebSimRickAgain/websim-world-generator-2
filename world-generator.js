@@ -452,7 +452,12 @@ export class WorldGenerator {
       coal: 60,
       iron: 45,
       gold: 30,
-      diamond: 15
+      diamond: 15,
+      rubyOre: 12,
+      sapphireOre: 12,
+      emeraldOre: 12,
+      amethystOre: 12,
+      topazOre: 12
     };
     
     for (const [oreType, count] of Object.entries(numVeins)) {
@@ -467,8 +472,10 @@ export class WorldGenerator {
           y = Math.floor(this.height * 0.5 + Math.random() * this.height * 0.3);
         } else if (oreType === 'gold') {
           y = Math.floor(this.height * 0.6 + Math.random() * this.height * 0.25);
-        } else {
+        } else if (oreType === 'diamond') {
           y = Math.floor(this.height * 0.75 + Math.random() * this.height * 0.2);
+        } else {
+          y = Math.floor(this.height * 0.65 + Math.random() * this.height * 0.3);
         }
         
         this.placeOreVein(oreMap, x, y, oreType);

@@ -149,7 +149,7 @@ export class UIManager {
       if (this.heatButtonBounds) {
         const btn = this.heatButtonBounds;
         if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
-          this.magicBag.heat(100);
+          this.magicBag.heat();
           this.updateBagSimulation();
           return true;
         }
@@ -158,7 +158,7 @@ export class UIManager {
       if (this.coolButtonBounds) {
         const btn = this.coolButtonBounds;
         if (px >= btn.x && px <= btn.x + btn.width && py >= btn.y && py <= btn.y + btn.height) {
-          this.magicBag.cool(100);
+          this.magicBag.cool();
           this.updateBagSimulation();
           return true;
         }

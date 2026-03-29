@@ -212,7 +212,7 @@ export class Player {
         actionType: 'mine',
         radius: 1, 
         speedMultiplier: 3, 
-        materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond', 'hellstone'],
+        materials: ['stone', 'deepstone', 'coal', 'iron', 'gold', 'diamond', 'hellstone', 'rubyOre', 'sapphireOre', 'emeraldOre', 'amethystOre', 'topazOre'],
         speedStat: 'miningSpeed'
       },
       axe: { 

@@ -96,7 +96,11 @@ export class GameLoop {
             let dropMaterial = material;
             if (material === 'stone' || material === 'deepstone') {
               dropMaterial = 'gravel';
-            }
+            } else if (material === 'rubyOre') dropMaterial = 'uncutRuby';
+            else if (material === 'sapphireOre') dropMaterial = 'uncutSapphire';
+            else if (material === 'emeraldOre') dropMaterial = 'uncutEmerald';
+            else if (material === 'amethystOre') dropMaterial = 'uncutAmethyst';
+            else if (material === 'topazOre') dropMaterial = 'uncutTopaz';
             
             if (distance <= this.wm.player.stats.collectionRange) {
               this.wm.player.addToInventory(dropMaterial, 1);
